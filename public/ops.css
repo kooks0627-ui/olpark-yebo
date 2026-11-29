@@ -119,3 +119,19 @@ body.ops{padding-bottom:24px}
   #lmap{height:68vh;min-height:520px}
   .gantt{min-width:0}
 }
+
+.ops-strip .strip .tb{flex:none}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;background:#fff;border:1px solid var(--line);padding:8px 12px;margin-bottom:10px;font-size:.85rem;color:var(--ink)}
+.legend>b{font-size:.85rem}.legend .lg2{margin-left:8px}
+.legend i.badge{font-style:normal;font-size:.78rem;padding:1px 7px;margin-right:5px}
+.legend small{color:var(--mute)}.legend .lgsrc{flex-basis:100%;font-size:.78rem}
+/* 운영일·갱신 시각 같은 크기 */
+.ops-day,.ops-day label,.ops-day input,.ops-day .ops-upd{font-size:1rem}
+.ops-day .ops-upd{color:var(--ink)}
+
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin:6px 0 14px}
+.bcard{border:1px solid var(--line);border-top:4px solid #3f9b6e;padding:10px 12px;background:#fff}
+.bcard.l2{border-top-color:#d99a1e;background:#fffbf0}.bcard.l3{border-top-color:#c9473b;background:#fff6f5}
+.bc-h{display:flex;justify-content:space-between;align-items:center;gap:6px}.bc-h b{font-size:1.02rem}
+.bc-p{font-weight:700;margin-top:4px}.bc-t{font-size:.85rem;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bc-n{font-size:.9rem;margin-top:2px}.bcard small{display:block;color:var(--mute);font-size:.8rem;margin-top:4px}

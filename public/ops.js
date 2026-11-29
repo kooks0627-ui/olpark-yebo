@@ -44,7 +44,8 @@ const STATIONS = [
 ];
 const PARK_CAP = 2200;           // 북2·동2·남2문 주차 구역 정원(기관 주차 안내)
 const BIG = 10000;               // 대규모 퇴장 기준(같은 시간대 종료 관객 합계)
-const PCLS = { 여유: 1, 보통: 1, '약간 붐빔': 2, 붐빔: 3 };
+// 서울시 인구 혼잡도 4단계 → 인파 안전 단계: '붐빔'만 주의(공원 전체 인원이라 밀집 위험과는 다름)
+const PCLS = { 여유: 1, 보통: 1, '약간 붐빔': 1, 붐빔: 2 };
 const STAGE = [null, { n: 1, name: '여유', cls: 1 }, { n: 2, name: '주의', cls: 3 }, { n: 3, name: '위험', cls: 4 }];
 // 공연장에서 나오는 시간 분포(5분 단위, 종료 시각부터). 안내 없이 나갈 때와 분산 안내를 따를 때.
 // 기관 실측이 없어 운영 경험치를 가정으로 둔다(화면 '근거와 한계'에 표시).
@@ -160,7 +161,7 @@ function judge(date) {
   if (isToday && pk) {
     const r = pk.parked / PARK_CAP, rate = parkRate();
     const lv = r >= 1 ? 3 : r >= 0.9 ? 2 : 1;
-    ind.push({ k: '주차장', lv, val: `${fmt(pk.parked)}대 / 정원 ${fmt(PARK_CAP)}대 (${Math.round(r * 100)}%)${rate != null ? ` · 최근 1분에 ${rate >= 0 ? '+' : ''}${rate.toFixed(1)}대` : ''}`,
+    ind.push({ k: '주차장', traffic: true, lv, val: `${fmt(pk.parked)}대 / 정원 ${fmt(PARK_CAP)}대 (${Math.round(r * 100)}%)${rate != null ? ` · 최근 1분에 ${rate >= 0 ? '+' : ''}${rate.toFixed(1)}대` : ''}`,
       why: lv === 3 ? '정원을 넘었습니다. 통로·갓길 주차와 자리 찾는 차량이 늘어 보행자와 차가 섞입니다.' : lv === 2 ? '90% 이상 찼습니다. 곧 만차입니다.' : '여유가 있습니다.',
       src: '한국체육산업개발 실시간 주차현황(1분)' });
   }
@@ -181,14 +182,40 @@ function judge(date) {
     const t = isToday ? n - x.end : null;
     x.lv = x.aud >= BIG ? (t == null ? 3 : t >= -30 && t <= 60 ? 3 : t >= -120 ? 2 : 1) : x.aud >= 3000 ? (t == null ? 2 : t >= -30 && t <= 40 ? 2 : 1) : 1;
   }
-  const top = left.slice().sort((a, b) => b.lv - a.lv || b.aud - a.aud)[0];
-  if (top) {
-    const why = top.list.length > 1 ? `공연 ${top.list.length}곳이 30분 안에 함께 끝납니다(동시 퇴장).` : top.aud >= BIG ? '관객 1만 명 이상 대규모 퇴장입니다.' : top.aud >= 3000 ? '중규모 퇴장입니다.' : '소규모 퇴장입니다.';
-    const when = isToday ? (top.lv >= 3 ? ' 지금이 퇴장 대응 시간대입니다.' : top.lv === 2 ? ' 종료 2시간 전부터 준비 단계입니다.' : ' 종료 2시간 전에 준비 단계로 오릅니다.') : '';
-    ind.push({ k: '공연 퇴장', lv: top.lv, val: `${hm(top.end)} 종료 · ${top.list.map((e) => e.v.id).join(' + ')} · 관객 약 ${fmt(top.aud)}명`, why: why + when, src: '기관 공연 일정·주차 안내(종료 시각)' });
+  // 건물별 상태: 건물마다 지금 단계(입장·공연·퇴장, 관객 수, 같은 시간에 끝나는 다른 건물)를 판정하고 가장 높은 단계를 쓴다
+  const BS = buildingStatus(date);
+  const bTop = BS.filter((b) => b.lv === Math.max(1, ...BS.map((x) => x.lv)));
+  if (BS.length) ind.push({ k: '건물별 상태', lv: Math.max(1, ...BS.map((x) => x.lv)), val: bTop.map((b) => `${b.v.id} ${b.phase}`).join(' · '), why: bTop[0].why, src: '공연 일정·관객 수·종료 시각' });
+  const stage = Math.max(1, ...ind.filter((x) => !x.traffic).map((x) => x.lv));
+  const traffic = ind.find((x) => x.traffic) || null;
+  return { ind, stage, g, left, isToday, traffic, BS };
+}
+function buildingStatus(date) {
+  const evs = eventsOn(date), isToday = date === todayStr(), n = nowMin(), out = [];
+  for (const v of VENUES) {
+    const list = evs.filter((e) => e.v.id === v.id);
+    if (!list.length) continue;
+    // 지금과 가장 관련 있는 공연: 진행 중·임박 → 다음 → 마지막
+    const e = isToday ? (list.find((x) => n >= x.st - 60 && n < x.end + 30) || list.find((x) => x.st - 60 > n) || list[list.length - 1]) : list.slice().sort((a, b) => b.aud - a.aud)[0];
+    const big = e.aud >= BIG, mid = e.aud >= 3000;
+    // 같은 시간대(종료 30분 안)에 끝나는 다른 건물
+    const co = evs.filter((x) => x.v.id !== v.id && Math.abs(x.end - e.end) <= 30);
+    const coAud = e.aud + co.reduce((a, x) => a + x.aud, 0), coBig = coAud >= BIG;
+    let phase, lv = 1, why = '';
+    const exitLv = big || coBig ? 3 : mid ? 2 : 1;
+    if (!isToday) { phase = `${hm(e.st)}~${hm(e.end)}`; lv = exitLv; why = `퇴장(${hm(e.end)}) 기준 예상 단계입니다.`; }
+    else if (n < e.st - 60) { phase = `예정 ${hm(e.st)} 시작`; lv = 1; why = `입장은 ${hm(e.st - 60)}부터 몰립니다.`; }
+    else if (n < e.st) { phase = '입장 중'; lv = big ? 2 : 1; why = big ? '관객 1만 명 이상이 입장 중입니다. 역·출입구 동선을 관리합니다.' : '입장 중입니다.'; }
+    else if (n < e.end) {
+      const left = e.end - n;
+      phase = `공연 중 · ${hm(e.end)} 종료`;
+      lv = left <= 30 ? exitLv : left <= 60 ? Math.min(exitLv, 2) : 1;
+      why = left <= 60 ? `${left}분 뒤 퇴장이 시작됩니다${co.length ? ` — ${co.map((x) => x.v.id).join('·')}와 함께 끝나 약 ${fmt(coAud)}명이 동시에 나옵니다` : ''}.` : `종료 60분 전(${hm(e.end - 60)})부터 주의, 30분 전(${hm(e.end - 30)})부터 ${STAGE[exitLv].name}로 오릅니다.`;
+    } else if (n < e.end + 30) { phase = '퇴장 중'; lv = exitLv; why = `${co.length ? `${co.map((x) => x.v.id).join('·')}와 함께 약 ${fmt(coAud)}명이 나오는 중입니다.` : `약 ${fmt(e.aud)}명이 나오는 중입니다.`}`; }
+    else { phase = '종료'; lv = 1; why = `${hm(e.end)}에 끝났습니다.`; }
+    out.push({ v, e, phase, lv, why, co, coAud, occ: v.seats ? e.aud / v.seats : null });
   }
-  const stage = Math.max(1, ...ind.map((x) => x.lv));
-  return { ind, stage, g, left, isToday };
+  return out.sort((a, b) => b.lv - a.lv || b.e.aud - a.e.aud);
 }
 function parkRate() {
   const pts = (LOG && LOG.points) || [];
@@ -205,15 +232,21 @@ function renderStage(J) {
   const act = {
     1: '평상시 운영. 이 화면이 1분마다 자동으로 다시 판정합니다.',
     2: '동선 관리 준비: 공연장 출구·역 방향 일방통행 동선을 정하고 요원을 배치합니다. 방문객 화면에 분산 귀가 안내가 자동으로 켜져 있습니다.',
-    3: '진입 통제·분산 퇴장: 만차 주차장 진입을 막고 우회 안내, 공연장별 퇴장 시각을 나누고, 역 출입구를 들어가는 곳과 나가는 곳으로 나눠 운영합니다. 필요하면 역에 교차 정차·무정차 통과를 요청합니다.',
+    3: '진입 통제·분산 퇴장: 붐비는 곳의 진입을 막고, 공연장별 퇴장 시각을 나누며, 역 출입구를 들어가는 곳과 나가는 곳으로 나눠 운영합니다. 필요하면 역에 교차 정차·무정차 통과를 요청합니다.',
   }[J.stage];
-  $('#opsStrip').innerHTML = `<button class="strip st${S.n}" data-go="now"><span class="badge b${S.cls}">${S.n}단계 ${S.name}</span><span>${J.ind.filter((x) => x.lv === J.stage).map((x) => `${x.k}: ${x.val.split(' · ')[0]}`).join(' · ') || '특이 사항 없음'}</span></button>`;
+  const T = J.traffic, tName = T ? (T.lv >= 3 ? '주차 정원 초과' : T.lv === 2 ? '주차 만차 임박' : '') : '';
+  const hot = (J.BS || []).filter((b) => b.lv >= 2);
+  const why = [hot.map((b) => `${b.v.id} ${STAGE[b.lv].name}(${b.phase})`).join(' · '), ...J.ind.filter((x) => x.k === '공원 안 인파' && x.lv >= 2).map((x) => `공원 인파 ${x.val.split(' · ')[0]}`)].filter(Boolean).join(' · ') || '모든 건물 여유';
+  $('#opsStrip').innerHTML = `<button class="strip st${S.n}" data-go="now"><span class="badge b${S.cls}">인파 안전 ${S.n}단계 ${S.name}</span>${tName ? `<span class="badge b${STAGE[T.lv].cls} tb">${tName} ${T.val.match(/\((\d+%)\)/) ? T.val.match(/\((\d+%)\)/)[1] : ''}</span>` : ''}<span>${why}</span></button>
+  <div class="legend"><b>인파 안전 단계</b><span><i class="badge b1">1 여유</i>공연 중·예정·종료</span><span><i class="badge b3">2 주의</i>1만 명 이상 입장 중 · 종료 60분 전 · 3천 명 이상 퇴장 · 서울시 인파 '붐빔'</span><span><i class="badge b4">3 위험</i>1만 명 이상(함께 끝나는 건물 포함) 종료 30분 전~퇴장 30분</span><b class="lg2">주차·교통 경보</b><span>만차 임박 90% · 정원 초과 100% <small>(인파 단계와 별도)</small></span><small class="lgsrc">단계 이름·조치: 행정안전부 다중운집인파사고 안전관리 가이드라인 · 수치 기준: 올팍365 자체 기준(추정치 포함)</small></div>`;
   $('#opsStrip').querySelector('[data-go]').addEventListener('click', () => showPane('now'));
-  $('#opsStage').innerHTML = `<div class="card st st${S.n}"><div class="st-top"><span class="st-lbl">${J.isToday ? '지금 운영 단계' : '이날 예상 최고 단계'}</span><span class="badge b${S.cls}">${S.n}단계 ${S.name}</span><button id="opsNoti" class="btn small">${'Notification' in window && Notification.permission === 'granted' ? '경보 알림 켜짐' : '단계가 오르면 알림 받기'}</button></div>
+  $('#opsStage').innerHTML = `<div class="card st st${S.n}"><div class="st-top"><span class="st-lbl">${J.isToday ? '지금 인파 안전 단계' : '이날 예상 최고 단계'}</span><span class="badge b${S.cls}">${S.n}단계 ${S.name}</span><button id="opsNoti" class="btn small">${'Notification' in window && Notification.permission === 'granted' ? '경보 알림 켜짐' : '단계가 오르면 알림 받기'}</button></div>
     <p class="st-act">${act}</p>
     ${J.left.length > 1 ? `<div class="grp"><span>퇴장 묶음 고르기</span>${J.left.map((x) => `<button class="btn small ${J.g === x ? 'on' : ''}" data-g="${x.end}">${hm(x.end)} 종료 · ${x.list.map((e) => e.v.id).join('+')} · ${fmt(x.aud)}명</button>`).join('')}</div>` : ''}
-    <table class="ops-t"><thead><tr><th>지표</th><th>지금 값</th><th>판정</th></tr></thead><tbody>${J.ind.map((x) => `<tr><td><b>${x.k}</b><small>${x.src}</small></td><td>${x.val}<small>${x.why}</small></td><td><span class="badge b${STAGE[x.lv].cls}">${STAGE[x.lv].name}</span></td></tr>`).join('') || '<tr><td colspan="3">오늘 판정할 실시간 자료가 아직 없습니다.</td></tr>'}</tbody></table>
-    <small class="ops-note">세 지표 중 가장 높은 단계를 운영 단계로 씁니다. 단계 이름과 조치: 행정안전부 「다중운집인파사고 안전관리 가이드라인」(2024.9) 3단계(여유·주의·위험).</small></div>`;
+    ${J.BS && J.BS.length ? `<h4>건물별 상태</h4><div class="bgrid">${J.BS.map((b) => `<div class="bcard l${b.lv}"><div class="bc-h"><b>${b.v.id}</b><span class="badge b${STAGE[b.lv].cls}">${STAGE[b.lv].name}</span></div><div class="bc-p">${b.phase}</div><div class="bc-t">${b.e.title}</div><div class="bc-n">관객 약 ${fmt(b.e.aud)}명${b.occ != null ? ` · 수용의 ${Math.round(b.occ * 100)}%` : ''}</div><small>${b.why}</small></div>`).join('')}</div>` : ''}
+    <table class="ops-t"><thead><tr><th>인파 안전 지표</th><th>지금 값</th><th>판정</th></tr></thead><tbody>${J.ind.filter((x) => !x.traffic).map((x) => `<tr><td><b>${x.k}</b><small>${x.src}</small></td><td>${x.val}<small>${x.why}</small></td><td><span class="badge b${STAGE[x.lv].cls}">${STAGE[x.lv].name}</span></td></tr>`).join('') || '<tr><td colspan="3">오늘 판정할 실시간 자료가 아직 없습니다.</td></tr>'}</tbody></table>
+    ${T ? `<table class="ops-t"><thead><tr><th>주차·교통 경보</th><th>지금 값</th><th>경보</th></tr></thead><tbody><tr><td><b>${T.k}</b><small>${T.src}</small></td><td>${T.val}<small>${T.why}${T.lv >= 2 ? ' 할 일: 북2·동2·남2문 진입 통제·우회 안내, 갓길 주차 단속 요청, 방문객 화면은 지하철 안내를 먼저 보여 줍니다.' : ''}</small></td><td>${T.lv >= 2 ? `<span class="badge b${STAGE[T.lv].cls}">${tName}</span>` : '<span class="badge b1">정상</span>'}</td></tr></tbody></table>` : ''}
+    <small class="ops-note">인파 안전 단계는 사람이 몰리는 정도로만 정하고(지표 중 가장 높은 값), 주차는 별도 경보로 봅니다. 단계 이름과 조치: 행정안전부 「다중운집인파사고 안전관리 가이드라인」(2024.9) 3단계(여유·주의·위험). 이 가이드라인의 원래 기준은 1㎡당 인원(2명 이하·3~4명·5명 이상)이며, 밀집도를 직접 재지 못해 건물별 관객 수와 입장·공연·퇴장 시각으로 대신 판정합니다. 종료 시각이 기관 안내에 없으면 시작 후 150분으로 추정합니다.</small></div>`;
   $('#opsStage').querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => { SEL = +b.dataset.g; renderAll(); }));
   $('#opsNoti').addEventListener('click', async () => { if ('Notification' in window) { await Notification.requestPermission(); renderAll(); } });
 }
@@ -354,14 +387,16 @@ function notifyIfUp(date, J) {
   if (date !== todayStr()) return;
   const prev = store.get(`ops_stage_${date}`, 0);
   if (J.stage !== prev) {
-    const S = STAGE[J.stage], why = J.ind.filter((x) => x.lv === J.stage).map((x) => x.k).join('·');
-    logAdd(date, `운영 단계 ${prev ? `${STAGE[prev].name} → ` : ''}${S.name} (${why || '판정'})`);
+    const S = STAGE[J.stage], why = J.ind.filter((x) => !x.traffic && x.lv === J.stage).map((x) => x.k).join('·');
+    logAdd(date, `인파 안전 단계 ${prev ? `${STAGE[prev].name} → ` : ''}${S.name} (${why || '판정'})`);
     if (prev && J.stage > prev && 'Notification' in window && Notification.permission === 'granted') {
-      try { new Notification(`올팍365 운영 단계 ${S.n}단계 ${S.name}`, { body: J.ind.filter((x) => x.lv === J.stage).map((x) => `${x.k}: ${x.val}`).join('\n') }); } catch {}
+      try { new Notification(`올팍365 인파 안전 ${S.n}단계 ${S.name}`, { body: J.ind.filter((x) => !x.traffic && x.lv === J.stage).map((x) => `${x.k}: ${x.val}`).join('\n') }); } catch {}
     }
     store.set(`ops_stage_${date}`, J.stage);
   }
   document.title = `${J.stage >= 3 ? '[위험] ' : J.stage === 2 ? '[주의] ' : ''}올팍365 · 안전 자동 운영판`;
+  const tl = J.traffic ? J.traffic.lv : 1, ptl = store.get(`ops_tstage_${date}`, 0);
+  if (tl !== ptl) { if (ptl || tl > 1) logAdd(date, `주차·교통 경보: ${tl >= 3 ? '정원 초과' : tl === 2 ? '만차 임박' : '정상'} (${J.traffic.val.split(' · ')[0]})`); store.set(`ops_tstage_${date}`, tl); }
 }
 function renderAll() {
   const date = $('#opsDate').value || todayStr();
