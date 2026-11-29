@@ -182,3 +182,6 @@ table.slots tr.me td{background:var(--blue-l);color:var(--blue);font-weight:700}
 .links{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .links a{display:block;background:#fff;border:1px solid var(--line);padding:12px 14px;text-decoration:none;color:var(--ink);font-weight:700}
 .links a small{display:block;color:var(--mute);font-weight:400;font-size:.82rem}
+.share{width:100%;margin:12px 0 6px;min-height:48px;border:1px solid var(--blue-b);background:var(--blue-l);color:var(--blue);font-weight:700;cursor:pointer}
+.links.call a{color:var(--ink)}
+.links+.note{margin-top:8px}

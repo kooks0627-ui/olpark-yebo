@@ -511,6 +511,7 @@ function guideHome(e, v) {
       ...(crowd && plan.naiveWait - best.wait >= 5 ? [`모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다.`] : []),
       ...plan.opts.filter((o) => o !== best).map((o) => `다른 길: ${o.s.id}(${o.s.lines}) 걸어서 ${o.s.walk}분 + ${wt(o.wait)} = 약 ${o.total}분`),
       '사람이 많은 계단·에스컬레이터 앞에서는 멈추지 말고 안내 요원의 지시를 따르세요.',
+      ...(e.place ? [] : ['<b>택시를 타려면</b>: 공연 직후 올림픽공원역 앞은 택시 대기 줄이 길고 차가 들어오기 어렵습니다. 공연장에서 떨어진 출입문 쪽 큰길로 걸어가서 타세요. 앱으로 부를 때는 출입문 이름(예: 남2문)을 만날 곳으로 정하면 찾기 쉽습니다.']),
     ];
   } else {
     let g;
@@ -528,6 +529,19 @@ function guideHome(e, v) {
   return { head, items: items.filter(Boolean), notes, end, official: E.official };
 }
 
+function shareGuide(e, v, r, sub) {
+  const strip = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/\s+/g, ' ').trim(); };
+  const lines = [`[${(document.title || '').split('·')[0].trim()}] ${v.id}${e.place ? '' : ' · ' + e.title}`, sub, strip(r.head)];
+  const c = myCar(e.date);
+  if (G.mode === 'car' && c && c.lot !== '기타') lines.push(`내 차: ${c.lot} 주차장${c.lat ? ` https://map.kakao.com/link/map/${encodeURIComponent('내 차')},${c.lat},${c.lng}` : ''}`);
+  lines.push('헤어지면 만날 곳: 만남의광장 안내센터', location.origin);
+  const text = lines.filter(Boolean).join('\n');
+  const done = () => { const b = $('#gShare'); if (b) { b.textContent = '복사했습니다. 카톡에 붙여 넣으세요'; setTimeout(() => { b.textContent = '같이 온 사람에게 보내기'; }, 2500); } };
+  if (navigator.share) navigator.share({ text }).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => prompt('아래 글을 복사하세요', text));
+  else prompt('아래 글을 복사하세요', text);
+}
+
 function renderGuide() {
   renderGuidePicks();
   $('#gLive').innerHTML = liveText();
@@ -541,8 +555,9 @@ function renderGuide() {
   const hh = G.sit === 'go' ? Math.max(parseInt(e.start, 10) - (e.place ? 0 : 1), 0) : Math.min(Math.floor((r.end ?? 0) / 60), 23);
   const wx = wxText(e.date, hh);
   const adv = wxAdvice(e.date, Math.max(hh - 2, 0), Math.min(hh + 2, 23));
-  out.innerHTML = `<div class="card answer"><div class="ans-head"><div class="ans-sub">${sub}</div><div class="big">${r.head}</div>${wx ? `<div class="ans-wx">${wx}</div>` : ''}</div><div class="ans-body">${r.notes.join('')}${adv}${stepsHtml(r.items)}</div></div>
+  out.innerHTML = `<div class="card answer"><div class="ans-head"><div class="ans-sub">${sub}</div><div class="big">${r.head}</div>${wx ? `<div class="ans-wx">${wx}</div>` : ''}</div><div class="ans-body">${r.notes.join('')}${adv}${stepsHtml(r.items)}<button id="gShare" class="share">같이 온 사람에게 보내기</button></div></div>
   <p class="note">공공데이터 통계와 기관 실시간 정보로 계산한 안내입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
+  const sb = $('#gShare'); if (sb) sb.addEventListener('click', () => shareGuide(e, v, r, sub));
   out.querySelectorAll('[data-park]').forEach((b) => b.addEventListener('click', () => saveCar(b.dataset.park, e)));
 }
 
