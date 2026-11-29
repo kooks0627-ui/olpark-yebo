@@ -202,3 +202,4 @@ table.slots tr.me td{background:var(--blue-l);color:var(--blue);font-weight:700}
 .pl.p1{background:var(--l1)}.pl.p2{background:var(--l2)}.pl.p3{background:var(--l3)}.pl.p4{background:var(--l4)}
 
 .warn-t{color:#b3261e;font-weight:700;min-height:0;margin:4px 0}.warn-t:empty{display:none}
+.vgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 10px}.vgrid>div{background:#f5f7fa;padding:10px}

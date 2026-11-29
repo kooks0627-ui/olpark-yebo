@@ -1,0 +1,32 @@
+name: 실시간 주차 기록
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/log-parking.mjs', '.github/workflows/log-parking.yml']
+permissions:
+  contents: write
+concurrency: { group: log-parking, cancel-in-progress: false }
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: app }
+      - name: data 브랜치 준비
+        run: |
+          git clone --depth 1 --branch data "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data 2>/dev/null || {
+            mkdir data && cd data && git init -q -b data && git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"; }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: 기록
+        working-directory: data
+        run: node ../app/scripts/log-parking.mjs
+      - name: 저장
+        working-directory: data
+        run: |
+          git config user.name "olpark-yebo-bot"; git config user.email "actions@github.com"
+          git add log && git commit -qm "실시간 주차 기록 $(TZ=Asia/Seoul date +%F\ %H:%M)" || exit 0
+          for i in 1 2 3; do git push -q origin data && break; git pull -q --rebase origin data || true; done

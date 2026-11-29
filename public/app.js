@@ -94,7 +94,7 @@ function wxFactor(date, h) {
   }
   return f;
 }
-function predictDay(date) {
+function predictDay(date, pure) {
   const dt = dayType(date);
   const evs = eventsOn(date);
   const occ = MODEL.base[dt].map((b, h) => (h >= 9 && h <= 21 ? b * wxFactor(date, h) : b));
@@ -105,7 +105,7 @@ function predictDay(date) {
       if (h >= 0 && h < 24) occ[h] += (v * e.audience) / 1000;
     });
   }
-  if (LIVE && LIVE.parking && LIVE.parking.live && LIVE.parking.date === date && date === todayStr()) {
+  if (!pure && LIVE && LIVE.parking && LIVE.parking.live && LIVE.parking.date === date && date === todayStr()) {
     const nowH = new Date().getHours();
     const k = LIVE.parking.live.parked / Math.max(occ[nowH], 1);
     for (let h = nowH; h < 24; h++) occ[h] *= 1 + (k - 1) * Math.exp(-(h - nowH) / 3);
@@ -176,6 +176,8 @@ function renderForecast() {
     if (w.clearMin >= 15) html += `<p>${names} 공연이 끝난 뒤 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나가 <b>출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분</b> 걸릴 수 있습니다.</p>`;
   }
   const wxs = wxText(date, isToday ? nowH : peakH); if (wxs) html += `<p class="muted">${wxs}</p>`; html += wxAdvice(date, 9, 21);
+  const vd = typeof verifyDay === 'function' && VLOG[date] ? verifyDay(date) : null;
+  if (vd) html += `<p class="muted">이날 실측 ${vd.n}회와 비교한 예보 평균 오차 ±${vd.mae.toLocaleString()}대(주차면의 ${(vd.mae / vd.cap * 100).toFixed(1)}%) · 자세한 비교는 [기관용 → 예보 검증]</p>`;
   if (date < todayStr()) html = '<p class="muted">지난 날짜입니다. 아래는 그날 공연·날씨로 계산한 예보 값이며 실제 기록이 아닙니다.</p>' + html;
   $('#fSummary').innerHTML = html;
   const evHours = new Set(evs.map((e) => parseInt(e.start, 10)));
@@ -870,6 +872,63 @@ function renderAnalysis() {
   $('#analysis').innerHTML = h;
 }
 
+// ---------- 예보 검증: 실측(10분마다 자동 기록)과 예보 비교 ----------
+// 실측은 GitHub Actions가 기관 실시간 주차현황을 10분마다 받아 data 브랜치 log/에 쌓는다.
+// 예보는 실측을 보지 않은 순수 예보(공연 일정·날씨·2025년 기록)로 계산해 공정하게 비교한다.
+const LOG_BASE = 'https://raw.githubusercontent.com/kooks0627-ui/olpark-yebo/data/log/';
+let VLOG = {};
+async function loadVerify() {
+  try {
+    const idx = await (await fetch(LOG_BASE + 'index.json', { cache: 'no-store' })).json();
+    const days = idx.slice(-14);
+    const got = await Promise.all(days.map((d) => fetch(LOG_BASE + d + '.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+    got.forEach((g) => { if (g && g.points && g.points.length) VLOG[g.date] = g; });
+  } catch {}
+}
+function verifyDay(date) {
+  const L = VLOG[date]; if (!L) return null;
+  const pts = L.points.filter((p) => { const h = +p.t.slice(0, 2); return h >= 6 && h <= 22; });
+  if (!pts.length) return null;
+  const { occ } = predictDay(date, true);
+  const base = MODEL.base[dayType(date)];
+  const at = (arr, t) => { const m = toMin(t), h = Math.floor(m / 60), f = (m % 60) / 60; return arr[h] + (arr[Math.min(h + 1, 23)] - arr[h]) * f; };
+  const rows = pts.map((p) => ({ t: p.t, n: p.n, f: at(occ, p.t), b: at(base, p.t) }));
+  const mae = (k) => Math.round(rows.reduce((s, r) => s + Math.abs(r[k] - r.n), 0) / rows.length);
+  return { rows, n: rows.length, mae: mae('f'), maeBase: mae('b'), cap: L.capacity || 2200, occ, base };
+}
+function verifyChart(v) {
+  const W = 760, H = 230, pl = 46, pb = 26, pt = 10, h0 = 6, h1 = 23;
+  const ymax = Math.max(v.cap, ...v.rows.map((r) => r.n), ...v.occ.slice(h0, h1)) * 1.05;
+  const X = (m) => pl + ((m - h0 * 60) / ((h1 - h0) * 60)) * (W - pl - 10), Y = (y) => pt + (1 - y / ymax) * (H - pt - pb);
+  let g = `<svg viewBox="0 0 ${W} ${H}" class="svgc" role="img">`;
+  for (let h = h0; h <= h1; h += 2) g += `<text x="${X(h * 60)}" y="${H - 8}" font-size="11" text-anchor="middle" fill="#5d6878">${h}시</text>`;
+  g += `<line x1="${pl}" x2="${W - 10}" y1="${Y(v.cap * 0.9)}" y2="${Y(v.cap * 0.9)}" stroke="#c0392b" stroke-dasharray="4 3"/><text x="${pl + 4}" y="${Y(v.cap * 0.9) - 4}" font-size="11" fill="#c0392b">만차 기준(90%)</text>`;
+  const line = (arr, color, w, dash) => `<polyline fill="none" stroke="${color}" stroke-width="${w}" ${dash ? 'stroke-dasharray="5 4"' : ''} points="${arr.slice(h0, h1 + 1).map((y, i) => `${X((h0 + i) * 60)},${Y(y)}`).join(' ')}"/>`;
+  g += line(v.base, '#9aa5b4', 2, true) + line(v.occ, '#1f5fbf', 2.5);
+  g += v.rows.map((r) => `<circle cx="${X(toMin(r.t))}" cy="${Y(r.n)}" r="3" fill="#ec7f2c"/>`).join('');
+  return g + '</svg><div class="legend"><span class="lv" style="background:#1f5fbf"></span>올팍 예보 <span class="lv" style="background:#9aa5b4"></span>평소 평균(공연·날씨 미반영) <span class="lv" style="background:#ec7f2c"></span>실측(10분마다)</div>';
+}
+function renderVerify() {
+  const box = $('#verify'); if (!box) return;
+  const days = Object.keys(VLOG).sort().reverse();
+  if (!days.length) { box.innerHTML = '<div class="card"><h3>예보 검증 (실측과 비교)</h3><p class="muted">실측 기록을 모으고 있습니다. 기관 실시간 주차현황을 10분마다 자동으로 기록합니다.</p></div>'; return; }
+  const sel = box.dataset.day && VLOG[box.dataset.day] ? box.dataset.day : days[0];
+  const v = verifyDay(sel);
+  const opts = days.map((d) => `<option ${d === sel ? 'selected' : ''}>${d}</option>`).join('');
+  let h = `<div class="card"><h3>예보 검증 (실측과 비교)</h3><div class="row"><label class="lbl" for="vDay">날짜</label><select id="vDay">${opts}</select></div>`;
+  if (v) {
+    const better = v.maeBase > 0 ? Math.round((1 - v.mae / v.maeBase) * 100) : 0;
+    const evs = eventsOn(sel);
+    h += `<p>${sel}${evs.length ? ` (공연 ${evs.length}건)` : ' (공연 없음)'} · 실측 ${v.n}회(06~22시)</p>
+      <div class="vgrid"><div><div class="muted">올팍 예보 평균 오차</div><div class="big">±${v.mae.toLocaleString()}대</div><small>주차면 ${v.cap.toLocaleString()}대의 ${(v.mae / v.cap * 100).toFixed(1)}%</small></div>
+      <div><div class="muted">평소 평균만 쓴 경우</div><div class="big">±${v.maeBase.toLocaleString()}대</div><small>${better > 0 ? `예보가 ${better}% 더 정확` : better < 0 ? `이날은 평소 평균이 ${-better}% 더 가까움` : '같음'}</small></div></div>
+      ${verifyChart(v)}
+      <p class="muted">예보는 실측을 보지 않고 공연 일정·날씨·2025년 입출차 기록만으로 계산한 값입니다. 실측은 GitHub에 날짜별로 공개 기록됩니다.</p>`;
+  }
+  box.innerHTML = h + '</div>';
+  $('#vDay').addEventListener('change', (e) => { box.dataset.day = e.target.value; renderVerify(); });
+}
+
 // ---------- 시작 ----------
 async function init() {
   [MODEL, EVENTS, PL] = await Promise.all([fetch('model.json').then((r) => r.json()), fetch('events.json').then((r) => r.json()), fetch('places.json').then((r) => r.json())]);
@@ -907,6 +966,7 @@ async function init() {
   renderTopDays();
   initGuide();
   renderAnalysis();
+  loadVerify().then(() => { renderVerify(); renderForecast(); });
   loadForecast().then(() => { renderForecast(); renderGuide(); renderAdmin(); });
 }
 init();
