@@ -555,9 +555,14 @@ function renderGuidePicks() {
   const q = $('#gSearch') ? $('#gSearch').value : '';
   const { evs, places } = searchItems(q);
   const today = guideEvents(todayStr());
-  const list = q ? evs : [...today, ...evs.filter((e) => e.date !== todayStr())].slice(0, 8);
+  // 날짜 → 시작 시각 순. 오늘 공연은 모두, 다른 날은 합쳐서 8개까지
+  const byTime = (x, y) => (x.date + x.start).localeCompare(y.date + y.start);
+  const later = evs.filter((e) => e.date !== todayStr()).sort(byTime);
+  const list = q ? evs.slice().sort(byTime) : [...today.slice().sort(byTime), ...later.slice(0, Math.max(8 - today.length, 3))];
+  const WD = '일월화수목금토';
+  const dLabel = (d) => { const t = new Date(d + 'T00:00:00'); return `${d === todayStr() ? '오늘 · ' : ''}${t.getMonth() + 1}월 ${t.getDate()}일 (${WD[t.getDay()]})`; };
   $('#gEvents').innerHTML =
-    (list.length ? '<div class="sub">공연</div>' + list.map((e, i) => `<button class="pbtn row2 ${G.ev && evKey(G.ev) === evKey(e) ? 'on' : ''}" data-ev="${i}"><b>${e.title}</b><small>${e.date === todayStr() ? '오늘' : e.date.slice(5).replace('-', '/')} ${e.start} · ${(placeOf(e.venue) || {}).id || e.venue}</small></button>`).join('') : '') +
+    (list.length ? list.map((e, i) => `${i === 0 || list[i - 1].date !== e.date ? `<div class="sub">${dLabel(e.date)}</div>` : ''}<button class="pbtn row2 ${G.ev && evKey(G.ev) === evKey(e) ? 'on' : ''}" data-ev="${i}"><small class="pk-t">${e.start} 시작</small><b>${e.title}</b><small>${(placeOf(e.venue) || {}).id || e.venue}</small></button>`).join('') : '') +
     (places.length ? '<div class="sub">공연 없이 시설 이용</div>' + places.map((p, i) => `<button class="pbtn row2 ${G.ev && G.ev.place && G.ev.venue === p.id ? 'on' : ''}" data-pl="${i}"><b>${p.id}</b><small>${p.type} · 가까운 출입문 ${p.gates[0]}</small></button>`).join('') : '') +
     (!list.length && !places.length ? '<p class="muted">찾는 공연이나 건물이 없습니다.</p>' : '');
   $('#gEvents').querySelectorAll('[data-ev]').forEach((b) => b.addEventListener('click', () => { G.ev = list[+b.dataset.ev]; G.sit = G.sit || 'go'; $('#gPicker').hidden = true; saveGuide(); renderGuide(); }));
