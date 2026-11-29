@@ -1,7 +1,9 @@
 name: 실시간 주차 기록
+# GitHub 예약 실행은 자주 늦거나 건너뛴다. 그래서 한 번 실행되면 약 5시간 40분 동안 머물며 10분마다 기록하고,
+# 예약(매시 정각)은 이 실행이 끊겼을 때 다시 이어 주는 역할만 한다(같은 실행이 겹치지 않게 대기열 1개).
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '7 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -12,21 +14,25 @@ concurrency: { group: log-parking, cancel-in-progress: false }
 jobs:
   log:
     runs-on: ubuntu-latest
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
         with: { path: app }
-      - name: data 브랜치 준비
-        run: |
-          git clone --depth 1 --branch data "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data 2>/dev/null || {
-            mkdir data && cd data && git init -q -b data && git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"; }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - name: 기록
-        working-directory: data
-        run: node ../app/scripts/log-parking.mjs
-      - name: 저장
-        working-directory: data
+      - name: 10분마다 기록 (약 5시간 40분)
+        env:
+          REPO: ${{ github.repository }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git config user.name "olpark-yebo-bot"; git config user.email "actions@github.com"
-          git add log && git commit -qm "실시간 주차 기록 $(TZ=Asia/Seoul date +%F\ %H:%M)" || exit 0
-          for i in 1 2 3; do git push -q origin data && break; git pull -q --rebase origin data || true; done
+          git config --global user.name "olpark-yebo-bot"; git config --global user.email "actions@github.com"
+          URL="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          end=$(( $(date +%s) + 340*60 ))
+          while [ $(date +%s) -lt $end ]; do
+            rm -rf data
+            git clone -q --depth 1 --branch data "$URL" data 2>/dev/null || { mkdir data && cd data && git init -q -b data && git remote add origin "$URL" && cd ..; }
+            ( cd data && node ../app/scripts/log-parking.mjs || true
+              git add log && git commit -qm "실시간 주차 기록 $(TZ=Asia/Seoul date +%F\ %H:%M)" && git push -q origin data || true )
+            # 다음 10분 경계까지 기다림
+            sleep $(( 600 - $(date +%s) % 600 + 5 ))
+          done

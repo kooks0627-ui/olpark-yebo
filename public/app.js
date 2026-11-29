@@ -148,9 +148,12 @@ function exitWait(audience) {
 function renderForecast() {
   if (!$('#fdate').value) $('#fdate').value = todayStr();
   const date = $('#fdate').value;
-  const { occ, ratio, evs } = predictDay(date);
+  const pd = predictDay(date), occ = pd.occ, evs = pd.evs, ratio = pd.ratio.slice();
+  // 오늘이면 기관 '주차장 예상 이용률'(공식 예상)을 함께 반영해 그래프·가장 붐비는 시간이 만차 예상과 어긋나지 않게 한다
+  const LP = LIVE && LIVE.parking;
+  if (date === todayStr() && LP && LP.date === date) (LP.predict || []).forEach((x) => { const h = +x.time.slice(0, 2); if (h >= 0 && h < 24) ratio[h] = Math.max(ratio[h], x.pct / 100); });
   $('#fEvents').innerHTML = evs.length
-    ? '<h3>이날 공연</h3>' + evs.map((e) => `<div class="ev-item"><span><b>${e.start}</b> ${e.venue} · ${e.title}</span><span>관람객 약 ${Number(e.audience).toLocaleString()}명</span></div>`).join('')
+    ? '<h3>이날 공연</h3>' + evs.slice().sort((x, y) => x.start.localeCompare(y.start)).map((e) => `<div class="ev-item"><span><span class="ev-t">${e.start} · ${(placeOf(e.venue) || {}).id || e.venue}</span><span class="ev-n">${e.title}</span></span><span class="ev-a">약 ${Number(e.audience).toLocaleString()}명</span></div>`).join('')
     : '<h3>이날 공연</h3><p class="muted">등록된 대형 공연이 없습니다.</p>';
   const isToday = date === todayStr();
   const nowH = new Date().getHours();
@@ -177,11 +180,11 @@ function renderForecast() {
   }
   const wxs = wxText(date, isToday ? nowH : peakH); if (wxs) html += `<p class="muted">${wxs}</p>`; html += wxAdvice(date, 9, 21);
   const vd = typeof verifyDay === 'function' && VLOG[date] ? verifyDay(date) : null;
-  if (vd) html += `<p class="muted">이날 실측 ${vd.n}회와 비교한 예보 평균 오차 ±${vd.mae.toLocaleString()}대(주차면의 ${(vd.mae / vd.cap * 100).toFixed(1)}%) · 자세한 비교는 [기관용 → 예보 검증]</p>`;
+  if (vd) html += `<p class="muted">이날 실측 ${vd.n}회와 비교한 예보 평균 오차 이용률 ±${(vd.mae / vd.cap * 100).toFixed(1)}%p · 자세한 비교는 [기관용 → 예보 검증]</p>`;
   if (date < todayStr()) html = '<p class="muted">지난 날짜입니다. 아래는 그날 공연·날씨로 계산한 예보 값이며 실제 기록이 아닙니다.</p>' + html;
   $('#fSummary').innerHTML = html;
   const evHours = new Set(evs.map((e) => parseInt(e.start, 10)));
-  $('#fChart').innerHTML = ratio.map((r, h) => {
+  $('#fChart').innerHTML = `<div class="fl" style="bottom:calc((100% - 10px) * 0.855)"><em>만차 기준 90%</em></div>` + ratio.map((r, h) => {
     const l = levelOf(r);
     const nowCls = isToday && h === nowH ? ' now' : '';
     return `<div class="bar ${evHours.has(h) ? 'ev' : ''}${nowCls}" title="${h}시 ${Math.round(Math.min(r, 1.2) * 100)}%"><i style="height:${Math.min(r, 1.05) * 95}%;background:var(--l${l.cls})"></i>${nowCls ? '<span class="nowl">지금</span>' : h % 3 === 0 ? `<span>${h}</span>` : ''}</div>`;
@@ -555,18 +558,33 @@ function navBtns(q, label) {
   return `<div class="nav"><span>${label}</span><a class="navb" href="https://map.kakao.com/link/search/${k}" target="_blank" rel="noopener">카카오맵</a><a class="navb" href="https://map.naver.com/p/search/${k}" target="_blank" rel="noopener">네이버 지도</a></div>`;
 }
 function lotAdvice(v, ratioAt) {
-  // 공연장 가까운 주차장과, 덜 차는 큰 주차장(P1, 562대)을 함께 안내
-  const H = PL ? PL.lotHist : {};
+  // 1) 공식 안내의 가장 가까운 주차장  2) 공식 「주차장별 이용 구역」에서 이 공연장을 쓸 수 있는 다른 주차장을
+  //    2025~2026 만차 기록이 적은 순으로 보여 준다(실시간 주차장별 빈자리는 공공데이터에 없어 기록으로 안내)
+  const H = PL ? PL.lotHist : {}, Z = (PL && PL.zoneServes) || {}, ZL = (PL && PL.zoneLots) || {}, CARS = (PL && PL.lotCars) || {};
   const main = v.lot || '';
   const mainKey = Object.keys(H).find((k) => main.includes(k.replace(/[AB]$/, '')) || main.includes(k));
   const busyMain = mainKey && H[mainKey].full >= 35;
   const out = [];
   out.push(`가장 가까운 주차장은 <b>${main}</b>${v.lotCars ? `(${v.lotCars}대)` : ''}입니다. ${v.gates ? `<b>${v.gates[0]}</b>으로 들어오세요.` : ''}${v.lotWalk ? ` 주차 후 걸어서 ${v.lotWalk}입니다.` : ''}${navBtns(lotQuery(main, v.gates && v.gates[0]), `${main.split('·')[0]} 주차장 길찾기`)}`);
-  const p1 = (PL && PL.places || []).find((x) => x.id === 'K-아트홀');
-  const p1Walk = p1 && v.lat ? walkMin(distM(p1, v)) : null;
-  if (busyMain && ratioAt >= 0.7 && !main.startsWith('P1')) out.push(`${main} 주차장은 통계상 만차가 잦은 곳입니다(${H[mainKey].full}%). 만차 안내가 보이면 기다리지 말고 <b>P1 주차장(562대, K-아트홀 옆)</b>으로 가세요.${p1Walk ? ` P1에서 공연장까지 걸어서 약 ${p1Walk}분 걸리니 그만큼 일찍 오세요.` : ''}${navBtns(NAVQ.P1, 'P1 주차장 길찾기')}`);
+  const zones = Object.keys(Z).filter((g) => Z[g].includes(v.id));
+  const alts = [];
+  zones.forEach((g) => (ZL[g] || []).forEach((l) => { if (!main.includes(l) && !alts.some((a) => a.l === l)) alts.push({ l, g, h: H[l], cars: CARS[l] || CARS[l.replace(/[AB]$/, '')] }); }));
+  // 건물에서 가까운 순(공식 안내도 위치). 위치를 모르는 주차장은 뒤로, 그 안에서는 만차 기록이 적은 순
+  const MP = (PL && PL.mapPos) || { lots: {}, venues: {} }, vp = MP.venues[v.id];
+  const dist = (l) => { const q = MP.lots[l]; return vp && q ? Math.hypot(vp[0] - q[0], vp[1] - q[1]) : 1e9; };
+  const sameAsMain = (l) => (v.id === '올림픽테니스경기장' && l === '테니스장'); // 공식 가까운 주차장(P11)과 같은 곳일 수 있어 빼 둔다
+  for (let k = alts.length - 1; k >= 0; k--) if (sameAsMain(alts[k].l)) alts.splice(k, 1);
+  alts.sort((a, b) => dist(a.l) - dist(b.l) || (a.h ? a.h.full : 101) - (b.h ? b.h.full : 101));
+  if (alts.length) {
+    out.push(`<b>이 공연장으로 갈 수 있는 다른 주차장</b> <small>(공식 이용 구역 · 건물에서 가까운 순)</small><table class="lots"><thead><tr><th>주차장</th><th>출입문</th><th>만차 기록</th><th></th></tr></thead><tbody>` +
+      (() => { const top = alts.slice(0, 4); const p1 = alts.find((x) => /^P1[AB]$/.test(x.l)); if (p1 && !top.includes(p1)) top.push(p1); return top; })().map((a) => `<tr><td><b>${/^P/.test(a.l) ? a.l : a.l + ' 주차장'}</b>${a.cars ? `<small>${/^P1[AB]$/.test(a.l) ? 'P1 합계 ' : ''}${a.cars}대</small>` : ''}</td><td>${a.g}</td><td>${a.h ? `${a.h.full}%` : '-'}</td><td><a class="navb sm" href="https://map.kakao.com/link/search/${encodeURIComponent(lotQuery(a.l, a.g))}" target="_blank" rel="noopener">길찾기</a></td></tr>`).join('') +
+      `</tbody></table><span class="stat">만차 기록: 기관 '주차장 혼잡도 정보'(2025년 2월~2026년 8월) 기록 중 '만차'였던 비율. 주차장별 실시간 빈자리는 공개되지 않아 기록으로 안내합니다.</span>`);
+  }
+  if (busyMain && ratioAt >= 0.7 && !main.startsWith('P1')) out.push(`${main} 주차장은 기록상 만차가 잦은 곳입니다(${H[mainKey].full}%). 만차 안내가 보이면 기다리지 말고 위 목록의 다른 주차장이나 <b>P1 주차장(562대)</b>으로 가세요.`);
   return out;
 }
+// 주차요금(공식): 소형 10분당 600원, 하루 최대 20,000원, 10분 안에 나가면 무료 — 할인 전 금액
+function parkFee(min) { if (min <= 10) return 0; return Math.min(Math.ceil(min / 10) * 600, 20000); }
 
 // 오늘 공연인데 권장 도착 시각이 지났으면 지난 시각 대신 지금 할 일을 알려 준다
 function arriveTip(e, start, normal) {
@@ -602,7 +620,7 @@ function guideGo(e, v) {
     items = [
       ...(e.place ? [] : [`공연 1시간 전 주차장: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullM != null ? ` · <b>${hm(fullM)} 무렵 만차 예상</b>${fa.src !== '예보' ? ` <small>(${fa.src})</small>` : ''}` : ''}<br><span class="stat">통계상 차의 절반은 공연 ${fmtOff(f.in50Min)}까지 들어옵니다.</span>`]),
       ...lotAdvice(v, rNow),
-      `주차요금: ${I.fee || '소형 10분당 600원'}`,
+      `주차요금: ${I.fee || '소형 10분당 600원'}${e.place || arriveBy == null ? '' : (() => { const out = endOf(e).min + 30, inM = Math.min(arriveBy, start - 30); return `<br><b>이번 공연 예상 요금: 약 ${parkFee(out - inM).toLocaleString()}원</b> <small>(${hm(inM)} 주차 ~ ${hm(out)} 출차 기준, 소형·할인 전)</small>`; })()}`,
       ...(e.place ? [] : [parkBox(e, v)]),
     ];
     if (G.easy) items.unshift(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
@@ -724,12 +742,15 @@ function guideHome(e, v) {
     } else if (!e.place) {
       items.push('<b>내 차 위치</b>: 저장된 곳이 없습니다. 다음에는 [공연 보러 가는 중 → 자가용]에서 주차한 곳을 눌러 두면 끝나고 바로 안내합니다.');
     }
+    // 주차요금 예상(저장한 주차 시각부터 내 출차 시각까지)
+    const feeItem = (exitM) => (c && c.time ? `<b>예상 주차요금: 약 ${parkFee(exitM - toMin(c.time)).toLocaleString()}원</b> <small>(${c.time} 주차 ~ ${hm(exitM)} 출차, 소형·할인 전. 10분 안에 나가면 무료, 하루 최대 20,000원)</small>` : '');
     // 2) 출발 시각 분산: 모두 바로 나가면 출구에서 오래 막힌다.
     //    차량을 몇 묶음으로 나눠 내보내면 묶음마다 대기가 짧아진다. 이 휴대폰은 그중 한 묶음에 배정.
     const isToday = e.date === todayStr(), nowM = nowMin();
     const gone = isToday && nowM > end + w.clearMin; // 출차가 다 빠졌을 시각이 지남
     if (!e.place && w.clearMin >= 20 && gone) {
       head = '지금은 바로 출차해도 됩니다';
+      if (feeItem(nowM)) items.push(feeItem(nowM));
       notes.push(`<div class="safe">공연이 끝난 지 ${nowM - end}분이 지나 출차 행렬은 대부분 빠졌을 시각입니다.</div>`);
     } else if (!e.place && w.clearMin >= 20) {
       const n = Math.min(4, Math.max(2, Math.ceil(w.clearMin / 20)));
@@ -741,10 +762,12 @@ function guideHome(e, v) {
       if (!waves.length) waves.push({ d: Math.max(nowM - end, 0) });
       const mine = waves[pickByShare(waves, waves.map(() => 1))];
       head = mine.d ? `<b>${hm(end + mine.d)}</b>에 출차하세요` : `<b>${hm(end)}</b> 끝나면 바로 출차하세요`;
+      if (feeItem(end + mine.d)) items.push(feeItem(end + mine.d));
       notes.push(`<div class="safe">공연이 끝나면 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나갑니다. 모두 바로 나가면 출구 대기가 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분입니다. 이 안내를 받는 분들을 ${n}개 시간대로 나눠 내보내면 시간대마다 대기가 약 ${waveWait}분으로 줄어듭니다.</div>`);
       items.push(`<b>나눠 나가기</b><table class="slots">${waves.map((x) => `<tr class="${x === mine ? 'me' : ''}"><td>${hm(end + x.d)}${x.d ? '' : ' (바로)'}</td><td>대기 약 ${waveWait}분</td><td>${x === mine ? '내 출발 시각' : ''}</td></tr>`).join('')}</table><span class="stat">차 안에서 막혀 있는 대신 공원에서 쉬거나 식사를 하고 나가세요.</span><div class="nav"><a class="navb" href="https://www.ksponco.or.kr/olympicpark/menu.es?mid=a20106010000" target="_blank" rel="noopener">식당·카페 보기</a><a class="navb" href="https://www.ksponco.or.kr/olympicpark/menu.es?mid=a20106020000" target="_blank" rel="noopener">화장실·편의시설</a></div>`);
     } else {
       head = '바로 출차해도 괜찮습니다';
+      if (feeItem(e.date === todayStr() ? Math.max(nowMin(), end) : end)) items.push(feeItem(e.date === todayStr() ? Math.max(nowMin(), end) : end));
     }
     // 3) 나가는 출입문
     const go = MODEL.gateOut || {};
@@ -937,6 +960,17 @@ function renderAnalysis() {
   $('#analysis').innerHTML = h;
 }
 
+// ---------- 기관용: 주차장별 만차 기록 ----------
+function renderLotStats() {
+  const box = $('#lotStats'); if (!box || !PL || !PL.lotHist) return;
+  const H = PL.lotHist, ZL = PL.zoneLots || {}, CARS = PL.lotCars || {};
+  const zoneOf = (l) => Object.keys(ZL).find((g) => ZL[g].includes(l)) || '-';
+  const rows = Object.entries(H).sort((a, b) => b[1].full - a[1].full);
+  box.innerHTML = `<div class="card"><h3>주차장별 만차 기록</h3><p class="muted">기관 '주차장 혼잡도 정보'(2025년 2월~2026년 8월, 기록 699건) 중 주차장마다 '만차'로 기록된 비율과, 만차가 기록된 시각의 중앙값입니다.</p>
+  <table><thead><tr><th>주차장</th><th>출입문 구역</th><th>주차면</th><th>만차 비율</th><th>주로 만차 시각</th><th>기록 수</th></tr></thead><tbody>${rows.map(([l, h]) => `<tr><td>${l}</td><td>${zoneOf(l)}</td><td>${CARS[l] || (CARS[l.replace(/[AB]$/, '')] ? `P1 합계 ${CARS.P1}` : '-')}</td><td><b>${h.full}%</b></td><td>${h.fullHourMed}시</td><td>${h.n}</td></tr>`).join('')}</tbody></table>
+  <p class="muted"><b>데이터 개선 제안</b> · 만차 때문에 들어오지 못하고 돌아간 차량 수와 주차장별 실시간 빈자리는 아직 공개되지 않습니다. 이 두 가지가 공개되면 방문객을 빈 주차장으로 바로 안내하고, 만차로 인한 불편을 숫자로 관리할 수 있습니다.</p></div>`;
+}
+
 // ---------- 예보 검증: 실측(10분마다 자동 기록)과 예보 비교 ----------
 // 실측은 GitHub Actions가 기관 실시간 주차현황을 10분마다 받아 data 브랜치 log/에 쌓는다.
 // 예보는 실측을 보지 않은 순수 예보(공연 일정·날씨·2025년 기록)로 계산해 공정하게 비교한다.
@@ -985,10 +1019,10 @@ function renderVerify() {
     const better = v.maeBase > 0 ? Math.round((1 - v.mae / v.maeBase) * 100) : 0;
     const evs = eventsOn(sel);
     h += `<p>${sel}${evs.length ? ` (공연 ${evs.length}건)` : ' (공연 없음)'} · 실측 ${v.n}회(06~22시)</p>
-      <div class="vgrid"><div><div class="muted">올팍 예보 평균 오차</div><div class="big">±${v.mae.toLocaleString()}대</div><small>주차면 ${v.cap.toLocaleString()}대의 ${(v.mae / v.cap * 100).toFixed(1)}%</small></div>
-      <div><div class="muted">평소 평균만 쓴 경우</div><div class="big">±${v.maeBase.toLocaleString()}대</div><small>${better > 0 ? `예보가 ${better}% 더 정확` : better < 0 ? `이날은 평소 평균이 ${-better}% 더 가까움` : '같음'}</small></div></div>
+      <div class="vgrid"><div><div class="muted">올팍 예보 평균 오차</div><div class="big">±${(v.mae / v.cap * 100).toFixed(1)}%p</div><small>이용률 기준</small></div>
+      <div><div class="muted">평소 평균만 쓴 경우</div><div class="big">±${(v.maeBase / v.cap * 100).toFixed(1)}%p</div><small>${better > 0 ? `예보가 ${better}% 더 정확` : better < 0 ? `이날은 평소 평균이 ${-better}% 더 가까움` : '같음'}</small></div></div>
       ${verifyChart(v)}
-      <p class="muted">예보는 실측을 보지 않고 공연 일정·날씨·2025년 입출차 기록만으로 계산한 값입니다. 실측은 GitHub에 날짜별로 공개 기록됩니다.</p>`;
+      <p class="muted">예보는 실측을 보지 않고 공연 일정·날씨·2025년 입출차 기록만으로 계산한 값입니다. 예보(공원 전체 입출차 기준)와 실측(동2·남2·북2문 합계)은 범위가 달라, 각각의 기준 2,200대에 대한 이용률로 비교합니다. 실측은 GitHub에 날짜별로 공개 기록됩니다.</p>`;
   }
   box.innerHTML = h + '</div>';
   $('#vDay').addEventListener('change', (e) => { box.dataset.day = e.target.value; renderVerify(); });
@@ -1032,6 +1066,7 @@ async function init() {
   renderTopDays();
   initGuide();
   renderAnalysis();
+  renderLotStats();
   loadVerify().then(() => { renderVerify(); renderForecast(); });
   loadForecast().then(() => { renderForecast(); renderGuide(); renderAdmin(); });
 }
