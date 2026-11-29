@@ -26,8 +26,15 @@ const VENUES = [
   { id: 'K-아트홀', lat: 37.5134, lng: 127.1268, seats: 500, note: '최대 500명' },
   { id: '뮤즈라이브', lat: 37.5147, lng: 127.1275, seats: 237, note: '237석(올림픽홀 건물)' },
   { id: '88잔디마당', alias: ['88잔디'], lat: 37.5185, lng: 127.1230, area: 33000, note: '잔디광장 약 33,000㎡' },
-  { id: '평화의광장', alias: ['평화의 광장'], lat: 37.5168, lng: 127.1148, area: 28000, note: '광장 약 28,000㎡' },
+  { id: '평화의광장', alias: ['평화의 광장', '평화의문'], lat: 37.5168, lng: 127.1148, area: 28000, note: '광장 약 28,000㎡' },
+  // 체육시설: 공식 홈페이지에 관람석 수가 없어 운영자가 입력(입력 전에는 수용 대비를 계산하지 않음)
+  { id: '올림픽수영장', alias: ['수영경기장', '수영장'], lat: 37.5210, lng: 127.1240, sport: true, note: '관람석 — 기관 입력' },
+  { id: '벨로드롬', alias: ['사이클경기장'], lat: 37.5163, lng: 127.1222, sport: true, note: '관람석 — 기관 입력' },
+  { id: '올림픽테니스경기장', alias: ['테니스경기장'], lat: 37.5177, lng: 127.1305, sport: true, note: '관람석 — 기관 입력' },
+  { id: '실내테니스장', alias: ['실내테니스'], lat: 37.5150, lng: 127.1305, sport: true, note: '관람석 — 기관 입력' },
 ];
+// 운영자가 입력한 수용 인원을 덮어쓴다
+(function () { try { const c = JSON.parse(localStorage.getItem('ops_cap') || '{}'); VENUES.forEach((v) => { if (c[v.id]) { v.seats = c[v.id]; v.capUser = true; } }); } catch {} })();
 // cap: 역이 1분에 들여보낼 수 있는 사람 수(추정). 방문객 화면과 같은 값.
 const STATIONS = [
   { id: '올림픽공원역', lines: '5·9호선', lat: 37.5166, lng: 127.1311, cap: 300 },

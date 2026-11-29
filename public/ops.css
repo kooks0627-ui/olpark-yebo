@@ -77,3 +77,16 @@ body.ops{padding-bottom:24px}
 .now-tag,.end-tag{display:inline-block;margin-left:6px;font-size:.75rem;padding:1px 6px;color:#fff;background:#c9473b}.end-tag{background:#8a94a3}
 .plan-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.plan-f select,.plan-f input{font:inherit;padding:5px 6px;border:1px solid var(--line)}.plan-f input[type=number]{width:90px}
 @media (max-width:600px){.board-sum{grid-template-columns:repeat(2,1fr)}}
+
+.map-ctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}.map-ctl input[type=range]{flex:1;min-width:180px}
+.mapbox{border:1px solid var(--line);background:#fafbfd;overflow-x:auto}
+.pmap{display:block;width:100%;min-width:640px;height:auto}
+.pmap .park{fill:#eef4ec;stroke:#cfdccb}
+.pmap .mt{font-size:20px;font-weight:800;fill:#1b2230}
+.pmap .gate rect{fill:#fff;stroke:#b8c2cf}.pmap .gate text{font-size:13px;fill:#5d6878}.pmap .gate.main rect{stroke:#1f5fbf;stroke-width:2}.pmap .gate.main text{fill:#1f5fbf;font-weight:700}
+.pmap .car{fill:#c9473b!important;font-weight:700;font-size:13px}
+.pmap .stn circle{stroke:#1b2230;stroke-width:2}.pmap .stn text{font-size:13px;font-weight:700}
+.pmap .lbl{font-size:14px;font-weight:700;fill:#1b2230}.pmap .sub{font-size:13px;fill:#1b2230}.pmap .w{fill:#fff;font-size:13px;font-weight:800}
+.pmap .ven circle{stroke:#fff;stroke-width:2}.pmap .ven circle.mov{stroke:#1b2230;stroke-width:3;stroke-dasharray:6 4}
+.map-lg{display:flex;flex-wrap:wrap;gap:12px;font-size:.82rem;color:var(--mute);padding:6px 8px}.map-lg i{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:-1px}
+.board input.cap{width:80px;font:inherit;font-size:.85rem;padding:2px 4px;border:1px solid var(--line);margin:2px 4px}

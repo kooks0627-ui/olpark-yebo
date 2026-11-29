@@ -37,10 +37,12 @@ function peakOf(F) { let m = 0, at = 0; F.outF.forEach((o, i) => { const v = o +
 
 function occ(e) {
   if (e.v.seats) return { r: e.aud / e.v.seats, txt: `${Math.round((e.aud / e.v.seats) * 100)}%` };
-  return { r: null, txt: `1㎡당 ${(e.aud / e.v.area).toFixed(2)}명` };
+  if (e.v.area) return { r: null, txt: `1㎡당 ${(e.aud / e.v.area).toFixed(2)}명` };
+  return { r: null, txt: '수용 인원 입력 필요', none: true };
 }
 function occLv(e) {
   const o = occ(e);
+  if (o.none) return 1;
   if (o.r == null) { const d = e.aud / e.v.area; return d >= 3 ? 3 : d >= 2 ? 2 : 1; } // 행안부 밀집 단계(2·3~4·5명/㎡)를 보수적으로
   return o.r >= 0.9 ? 3 : o.r >= 0.7 ? 2 : 1;
 }
@@ -53,11 +55,12 @@ function renderBoard(date) {
   // 1) 건물별 현황
   const rows = VENUES.map((v) => {
     const list = evs.filter((e) => e.v.id === v.id);
-    const cap = v.seats ? `${fmt(v.seats)}석` : `${fmt(v.area)}㎡`;
-    if (!list.length) return `<tr class="off"><td><b>${v.id}</b><small>${v.note}</small></td><td colspan="4" class="muted">공연 없음</td></tr>`;
+    const capIn = v.sport ? `<small>관람석 <input class="cap" type="number" min="0" step="100" value="${v.capUser ? v.seats : ''}" placeholder="입력" data-v="${v.id}" aria-label="${v.id} 관람석 수">석</small>` : '';
+    const name = `<b>${v.id}</b><small>${v.sport && v.capUser ? `관람석 ${fmt(v.seats)}석(기관 입력)` : v.note}</small>${capIn}`;
+    if (!list.length) return `<tr class="off"><td>${name}</td><td colspan="4" class="muted">공연·경기 없음</td></tr>`;
     return list.map((e, i) => {
       const o = occ(e), lv = occLv(e), live = isToday && n >= e.st && n < e.end ? '<span class="now-tag">공연 중</span>' : isToday && n >= e.end ? '<span class="end-tag">종료</span>' : '';
-      return `<tr>${i === 0 ? `<td rowspan="${list.length}"><b>${v.id}</b><small>${v.note}</small></td>` : ''}
+      return `<tr>${i === 0 ? `<td rowspan="${list.length}">${name}</td>` : ''}
         <td><b>${hm(e.st)}~${hm(e.end)}</b>${live}<small>${e.title}${e.shift ? ` · <b class="hot">시작 ${e.shift > 0 ? '+' : ''}${e.shift}분 조정안</b>` : ''}${e.endOfficial ? '' : ' · 종료 시각 추정(150분)'}${e.plan ? ' · <b class="hot">검토용 가상 공연</b>' : ''}</small></td>
         <td><input class="aud" type="number" min="0" step="100" value="${e.aud}" data-k="${e.key}" aria-label="관객 수"><small>${e.audFixed ? '직접 입력' : e.src ? '좌석의 90% 가정' : '예상'}</small></td>
         <td><span class="badge b${STAGE[lv].cls}">${o.txt}</span></td>
@@ -112,6 +115,10 @@ function renderBoard(date) {
 
   el.innerHTML = `<div class="card"><h3>공연장 현황판 <small>${date === todayStr() ? '오늘' : date} · 공원 안 공연장 ${VENUES.length}곳</small></h3>
     <div class="board-sum"><div><b>${evs.length}</b><span>공연</span></div><div><b>${fmt(evs.reduce((a, e) => a + e.aud, 0))}</b><span>관객 합계</span></div><div><b>${hm(pk.at)}</b><span>가장 붐비는 10분</span></div><div class="${pk.m >= L ? 'bad' : pk.m >= L * 0.7 ? 'mid' : ''}"><b>${Math.round((pk.m / L) * 100)}%</b><span>처리 한계 대비</span></div></div>
+    <h4>공원 지도 현황 <small>시각을 옮겨 보면 건물·역·출입문 상태가 바뀝니다</small></h4>
+    <div class="map-ctl"><input type="range" id="mapT" min="${B0}" max="${B1 - BW}" step="${BW}" value="${mapT(date, pk)}" aria-label="지도 시각"><button class="btn small" data-mt="${pk.at}">가장 붐빌 때 ${hm(pk.at)}</button>${isToday ? `<button class="btn small" data-mt="${Math.floor(n / BW) * BW}">지금</button>` : ''}</div>
+    <div id="mapBox" class="mapbox">${mapSvg(date, evs, mapT(date, pk))}</div>
+    <h4>하루 흐름 <small>건물별 공연 시간과 공원 전체 입장·퇴장 인원(10분 단위)</small></h4>
     <div class="gwrap">${svg}</div>
     ${warns.length ? `<h4>겹침 경보</h4>${warns.map((w) => `<div class="${w.m >= L ? 'warn' : 'note-y'}"><b>${hm(w.a)}~${hm(w.b)} · ${[...w.who].join(' + ')}</b> — 10분에 최대 퇴장 약 ${fmt(w.outM)}명${w.inM > 100 ? ` + 입장 약 ${fmt(w.inM)}명` : ''} (처리 한계의 ${Math.round((w.m / L) * 100)}%)<ul>${ctl(w).map((x) => `<li>${x}</li>`).join('')}</ul></div>`).join('')}` : '<div class="safe">이 날은 입장·퇴장이 처리 한계의 70%를 넘는 시간대가 없습니다.</div>'}
     ${sugg ? `<h4>일정 조정 제안 <small>(대관 단계에서 시작 시각을 정할 때)</small></h4><div class="sugg"><p>${sugg.items.map((x) => `<b>${x.e.v.id}</b> ${x.e.title.slice(0, 24)} — 시작 ${hm(x.e.st - x.e.shift)} → <b>${hm(x.e.st - x.e.shift + x.s)}</b> (${x.s > 0 ? '+' : ''}${x.s}분)`).join('<br>')}</p><p>가장 붐비는 10분: 약 ${fmt(sugg.before)}명 → <b>${fmt(sugg.after)}명</b> (처리 한계의 ${Math.round((sugg.before / L) * 100)}% → ${Math.round((sugg.after / L) * 100)}%)</p><button class="btn small" id="bApply">이 제안으로 표 바꿔 보기</button> <button class="btn small" id="bReset">조정 모두 되돌리기</button></div>` : (evs.some((e) => e.shift) ? '<button class="btn small" id="bReset">조정 모두 되돌리기</button>' : '')}
@@ -123,6 +130,9 @@ function renderBoard(date) {
     <div id="pOut"></div>
     ${store.get('ops_plan', []).some((p) => p.date === date) ? '<button class="btn small" id="pClear">검토용 공연 지우기</button>' : ''}</div>`;
 
+  el.querySelectorAll('input.cap').forEach((i) => i.addEventListener('change', () => { const c = store.get('ops_cap', {}); const n = Math.max(0, Number(i.value) || 0); const v = VENUES.find((x) => x.id === i.dataset.v); if (n) { c[v.id] = n; v.seats = n; v.capUser = true; } else { delete c[v.id]; delete v.seats; v.capUser = false; } store.set('ops_cap', c); renderAll(); }));
+  const ts = $('#mapT'); if (ts) ts.addEventListener('input', () => { MAP_T = Number(ts.value); $('#mapBox').innerHTML = mapSvg(date, evs, MAP_T); });
+  el.querySelectorAll('[data-mt]').forEach((b) => b.addEventListener('click', () => { MAP_T = Number(b.dataset.mt); renderAll(); }));
   el.querySelectorAll('input.aud').forEach((i) => i.addEventListener('change', () => { const m = store.get(`ops_aud_${date}`, {}); m[i.dataset.k] = Math.max(0, Number(i.value) || 0); store.set(`ops_aud_${date}`, m); renderAll(); }));
   el.querySelectorAll('select.shift').forEach((i) => i.addEventListener('change', () => { const m = store.get(`ops_shift_${date}`, {}); const v = Number(i.value); if (v) m[i.dataset.k] = v; else delete m[i.dataset.k]; store.set(`ops_shift_${date}`, m); renderAll(); }));
   const ap = $('#bApply'); if (ap) ap.addEventListener('click', () => { const m = store.get(`ops_shift_${date}`, {}); sugg.items.forEach((x) => { const v = x.e.shift + x.s; if (v) m[x.e.key] = v; else delete m[x.e.key]; }); store.set(`ops_shift_${date}`, m); renderAll(); });
@@ -167,4 +177,64 @@ function suggestShifts(date, evs) {
   }
   const after = peakOf(flows(cur)).m;
   return items.length && after < base ? { items, before: base, after } : null;
+}
+
+// ---------- 공원 지도 현황 ----------
+// 위치는 올림픽공원 공식 공원 안내도(1100×774) 위 좌표. 안내도에 없는 곳(88잔디마당·K-아트홀)은 지도에 그리지 않는다.
+const MAPXY = {
+  venues: { 'KSPO DOME': [730, 300], '올림픽수영장': [635, 215], '티켓링크 라이브 아레나': [745, 440], '우리금융아트홀': [690, 495], '벨로드롬': [590, 545], '올림픽홀': [905, 548], '올림픽테니스경기장': [975, 470], '실내테니스장': [995, 595], '평화의광장': [165, 655] },
+  stations: { 올림픽공원역: [1000, 345], 한성백제역: [283, 688], 몽촌토성역: [60, 700] },
+  gates: { 북1문: [345, 22], 북2문: [590, 22], 동1문: [1070, 367], 동2문: [1070, 418], 남1문: [1015, 752], 남2문: [700, 752], 남3문: [463, 752], 남4문: [295, 752], 서1문: [25, 600], 서2문: [25, 483] },
+};
+let MAP_T = null;
+function mapT(date, pk) {
+  if (MAP_T != null && $('#opsDate').value === date) return MAP_T;
+  if (date === todayStr()) { const n = nowMin(); if (n >= B0 && n < B1) return Math.floor(n / BW) * BW; }
+  return pk.at;
+}
+function mapSvg(date, evs, t) {
+  const b = bi(t), share = (MODEL && MODEL.subwayShare) || 0.686, rate10 = (MODEL && MODEL.exitRate10) || 207, cpk = ((MODEL && MODEL.carsPer1000) || 96.7) / 1000;
+  // 건물 상태
+  const vs = {};
+  for (const e of evs) {
+    let st = '';
+    if (t >= e.st - 60 && t < e.st) st = '입장 중'; else if (t >= e.st && t < e.end) st = '공연 중'; else if (t >= e.end && t < e.end + 30) st = '퇴장 중';
+    if (!st) continue;
+    const F = flows([e]);
+    const moving = Math.round((F.inF[b] || 0) + (F.outF[b] || 0));
+    const cur = vs[e.v.id];
+    if (!cur || moving > cur.moving) vs[e.v.id] = { st, moving, lv: occLv(e), e };
+  }
+  // 역: 지금 칸과 앞 칸(걸어가는 시간)에 나온 관객을 가장 가까운 역 85% 기준으로 나눔
+  const stLoad = {};
+  STATIONS.forEach((s) => (stLoad[s.id] = 0));
+  for (const e of evs) {
+    const F = flows([e]);
+    const out = (F.outF[b] || 0) * 0.5 + (F.outF[b - 1] || 0) * 0.5;
+    if (out < 1) continue;
+    stationSplit(e.v, out * share, false).forEach((x) => (stLoad[x.s.id] += x.people));
+  }
+  // 출차 대기: 공연별 차량이 종료 후 나가려 하고, 출입문은 10분에 rate10대만 내보낸다
+  let q = 0;
+  for (let i = 0; i <= b; i++) { let arr = 0; for (const e of evs) { const k = i - bi(e.end); if (k >= 0 && k < EXIT10.length) arr += e.aud * cpk * EXIT10[k]; } q = Math.max(0, q + arr - rate10); }
+  const go = (MODEL && MODEL.gateOut) || { 동2문: 35.5, 북2문: 29.2, 남2문: 19.5 }, gsum = (go['동2문'] || 0) + (go['북2문'] || 0) + (go['남2문'] || 0);
+  const col = { 1: '#3f9b6e', 2: '#d99a1e', 3: '#c9473b' };
+  let g = `<svg viewBox="0 0 1100 774" class="pmap" role="img" aria-label="${hm(t)} 공원 지도 현황"><rect x="40" y="40" width="1020" height="700" class="park"/>`;
+  g += `<text x="60" y="78" class="mt">${hm(t)} 공원 현황</text>`;
+  for (const [k, [x, y]] of Object.entries(MAPXY.gates)) {
+    const main = ['동2문', '북2문', '남2문'].includes(k), cars = main && q > 0 ? Math.round((q * (go[k] || 0)) / gsum) : 0;
+    g += `<g class="gate${main ? ' main' : ''}"><rect x="${x - 26}" y="${y - 11}" width="52" height="22"/><text x="${x}" y="${y + 5}" text-anchor="middle">${k}</text>${cars ? (x > 1000 ? `<text x="${x - 32}" y="${y + 5}" text-anchor="end" class="car">출차 대기 약 ${fmt(cars)}대</text>` : `<text x="${x}" y="${y + (y > 700 ? -18 : 30)}" text-anchor="middle" class="car">출차 대기 약 ${fmt(cars)}대</text>`) : ''}</g>`;
+  }
+  for (const [k, [x, y]] of Object.entries(MAPXY.stations)) {
+    const s = STATIONS.find((z) => z.id === k), r = stLoad[k] / (s.cap * BW), lv = r >= 1 ? 3 : r >= 0.7 ? 2 : 1;
+    g += `<g class="stn"><circle cx="${x}" cy="${y}" r="16" fill="${stLoad[k] >= 50 ? col[lv] : '#fff'}"/><text x="${x}" y="${y + 5}" text-anchor="middle" class="${stLoad[k] >= 50 ? 'w' : ''}">역</text><text x="${x < 100 ? x - 16 : x}" y="${y + 34}" text-anchor="${x < 100 ? 'start' : 'middle'}" class="lbl">${k}</text>${stLoad[k] >= 50 ? `<text x="${x < 100 ? x - 16 : x}" y="${y + 50}" text-anchor="${x < 100 ? 'start' : 'middle'}" class="sub">10분에 약 ${fmt(stLoad[k])}명 (${Math.round(r * 100)}%)</text>` : ''}</g>`;
+  }
+  for (const [k, [x, y]] of Object.entries(MAPXY.venues)) {
+    const v = VENUES.find((z) => z.id === k), s = vs[k];
+    const r = s ? Math.max(14, Math.min(46, 10 + Math.sqrt(s.e.aud) / 3)) : 10;
+    g += `<g class="ven"><circle cx="${x}" cy="${y}" r="${r}" fill="${s ? col[s.lv] : '#d6dce4'}" class="${s && s.st !== '공연 중' ? 'mov' : ''}"/><text x="${x}" y="${y - r - 6}" text-anchor="middle" class="lbl">${k}</text>${s ? `<text x="${x}" y="${y + 5}" text-anchor="middle" class="w">${s.st}</text><text x="${x}" y="${y + r + 16}" text-anchor="middle" class="sub">${s.st === '공연 중' ? `관객 ${fmt(s.e.aud)}명` : `10분에 약 ${fmt(s.moving)}명 이동`}</text>` : ''}</g>`;
+  }
+  g += `</svg>`;
+  const hidden = evs.filter((e) => !MAPXY.venues[e.v.id]).map((e) => (e.v.id === '뮤즈라이브' ? '뮤즈라이브(올림픽홀 건물 안)' : e.v.id));
+  return g + `<div class="map-lg"><span><i style="background:#3f9b6e"></i>여유</span><span><i style="background:#d99a1e"></i>주의</span><span><i style="background:#c9473b"></i>위험</span><span>원 크기 = 관객 수 · 역 % = 역 처리량(추정) 대비 · 위치: 공식 공원 안내도 기준</span>${hidden.length ? `<span>지도에 위치를 표시하지 않은 곳: ${[...new Set(hidden)].join(', ')}</span>` : ''}</div>`;
 }
