@@ -310,15 +310,86 @@ function peopleText() {
   return `<div class="ppl"><div class="lv-top"><b>공원 안 사람</b><span class="pl p${PCLS[P.level] || 1}">${P.level}</span><small>${P.time.slice(11, 16)} 기준</small></div>
   <div class="ppl-n">약 <b>${P.min.toLocaleString()}~${P.max.toLocaleString()}</b>명</div>${fc ? `<div class="ppl-f">${fc}</div>` : ''}<small class="lv-src">서울 실시간 도시데이터(통신 기반 추정)</small></div>`;
 }
+// ---------- 빈자리 안내 (기관 실시간 주차현황 API, 동2·남2·북2문 합계) ----------
+function pkSample() {
+  const p = LIVE && LIVE.parking;
+  if (!p || !p.live || p.date !== todayStr()) return;
+  const t = Date.parse(LIVE.parkingAt || LIVE.fetchedAt);
+  let a = []; try { a = JSON.parse(localStorage.getItem('olpark_pk') || '[]'); } catch {}
+  a = a.filter((x) => Date.now() - x.t < 3 * 3600 * 1000 && x.t !== t);
+  a.push({ t, n: p.live.parked }); a.sort((x, y) => x.t - y.t);
+  try { localStorage.setItem('olpark_pk', JSON.stringify(a.slice(-60))); } catch {}
+  return a;
+}
+// 차는 속도(대/분): 최근 실측 2개 이상(5분 이상 간격)이면 실측, 아니면 예보 모델의 이번 시간 증가량
+function pkRate() {
+  let a = []; try { a = JSON.parse(localStorage.getItem('olpark_pk') || '[]'); } catch {}
+  a = a.filter((x) => Date.now() - x.t < 40 * 60 * 1000);
+  if (a.length >= 2 && a[a.length - 1].t - a[0].t >= 5 * 60 * 1000) {
+    const f = a[0], l = a[a.length - 1];
+    return { rate: (l.n - f.n) / ((l.t - f.t) / 60000), src: 'live', span: Math.round((l.t - f.t) / 60000) };
+  }
+  if (!MODEL) return null;
+  const h = new Date().getHours(); if (h >= 23) return null;
+  const { occ } = predictDay(todayStr());
+  return { rate: (occ[h + 1] - occ[h]) / 60, src: 'model' };
+}
+// 2025년 주차장별 만차 기록(기관 '주차장 혼잡도 정보')으로 출입문 쪽별 만차 빈도 — 추정
+function gateFull() {
+  if (!PL || !PL.lotHist || !PL.lotsByGate) return [];
+  const H = PL.lotHist;
+  return Object.entries(PL.lotsByGate).map(([g, lots]) => {
+    const v = lots.map((l) => H[l]).filter(Boolean);
+    return { g, lots: lots.filter((l) => H[l]), full: v.length ? Math.round(v.reduce((s, x) => s + x.full, 0) / v.length) : null };
+  }).filter((x) => x.full != null).sort((a, b) => a.full - b.full);
+}
+function spotText(p) {
+  const left = p.live.capacity - p.live.parked;
+  const rows = [];
+  if (left <= 0) rows.push('<div class="sp-l"><b>빈자리 없음(만차)</b> · 기다리지 말고 지하철(5·8·9호선)이나 P1 주차장(562대)을 이용하세요.</div>');
+  else {
+    rows.push(`<div class="sp-l">남은 자리 <b>약 ${left.toLocaleString()}자리</b></div>`);
+    const r = pkRate();
+    const nowM = new Date().getHours() * 60 + new Date().getMinutes();
+    const atHM = (m) => `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
+    if (r && r.src === 'live' && r.rate >= 0.3) {
+      // 1) 최근 실측으로 차는 속도
+      const m = Math.round(left / r.rate);
+      rows.push(m <= 180 ? `<div class="sp-t">이대로면 <b>약 ${m}분 뒤(${atHM(nowM + m)}) 만차</b> 예상 <small>· 1분에 약 ${r.rate.toFixed(1)}대씩 차는 중(최근 ${r.span}분 실측)</small></div>`
+        : `<div class="sp-t">지금 속도면 3시간 안에는 만차 가능성이 낮습니다 <small>(최근 ${r.span}분 실측)</small></div>`);
+    } else {
+      // 2) 기관 '주차장 예상 이용률'(90% 이상 = 만차), 3) 없으면 예보 모델
+      const pr = (p.predict || []).map((x) => ({ m: toMin(x.time), pct: x.pct })).filter((x) => x.m > nowM);
+      const fp = pr.find((x) => x.pct >= 90);
+      let full = null, tag = '';
+      if (pr.length) { if (fp) { full = fp.m; tag = '기관 예상 이용률'; } }
+      else if (MODEL) {
+        const { occ } = predictDay(todayStr());
+        for (let h = new Date().getHours() + 1; h < 24; h++) if (occ[h] >= p.live.capacity * 0.9) { full = h * 60; tag = '예보 기준'; break; }
+      }
+      const early = fp && (p.predict || [])[0] && toMin(p.predict[0].time) === fp.m;
+      if (full != null) rows.push(`<div class="sp-t"><b>${early ? `늦어도 ${atHM(full)}에는` : `${atHM(full)} 무렵`} 만차</b> 예상 <small>(${tag})</small> · 차를 가져오신다면 그 전에 도착하세요.</div>`);
+      else if (r && r.src === 'live') rows.push(`<div class="sp-t">지금은 자리가 늘거나 그대로입니다 <small>(최근 ${r.span}분 실측)</small></div>`);
+      else rows.push(`<div class="sp-t">오늘은 만차 예상이 없습니다 <small>(${pr.length || (LIVE.parking.predict || []).length ? '기관 예상 이용률' : '예보 기준'})</small></div>`);
+    }
+  }
+  const gf = gateFull();
+  if (gf.length >= 2 && p.live.parked / p.live.capacity >= 0.6) {
+    const lo = gf[0], hi = gf[gf.length - 1];
+    rows.push(`<div class="sp-g">빈자리 찾기: <b>${lo.g} 쪽(${lo.lots.join('·')})</b>에 자리가 남아 있을 가능성이 큽니다. ${hi.g} 쪽(${hi.lots.join('·')})은 가장 먼저 찹니다. <small>2025년 주차장별 만차 기록으로 추정한 것입니다.</small></div>`);
+  }
+  return `<div class="spot">${rows.join('')}</div>`;
+}
 function liveText() {
   const p = LIVE && LIVE.parking;
   if (!p || !p.live || p.date !== todayStr()) return peopleText() ? `<div class="live">${peopleText()}</div>` : '';
   const r = p.live.parked / p.live.capacity, lv = levelOf(r);
   const pct = Math.min(100, Math.round(r * 100));
-  return `<div class="live"><div class="lv-top"><span class="dot"></span><b>지금 주차장</b><span class="badge b${lv.cls}">${lv.name}</span><small>${new Date(LIVE.fetchedAt).toTimeString().slice(0, 5)} 기준</small></div>
+  return `<div class="live"><div class="lv-top"><span class="dot"></span><b>지금 주차장</b><span class="badge b${lv.cls}">${lv.name}</span><small>${new Date(LIVE.parkingAt || LIVE.fetchedAt).toTimeString().slice(0, 5)} 기준</small></div>
   <div class="lv-num"><b>${p.live.parked.toLocaleString()}</b> / ${p.live.capacity.toLocaleString()}대 <span>${pct}%</span></div>
   <div class="meter"><i class="b${lv.cls}" style="width:${pct}%"></i></div>
-  <small class="lv-src">동2·남2·북2문 주차장 · 기관 실시간 정보</small>${peopleText()}</div>`;
+  ${spotText(p)}
+  <small class="lv-src">동2·남2·북2문 주차장 합계 · 한국체육산업개발 실시간 주차현황(1분마다 갱신)</small>${peopleText()}</div>`;
 }
 function searchItems(q) {
   q = q.trim().toLowerCase();
@@ -690,6 +761,9 @@ async function init() {
   [MODEL, EVENTS, PL] = await Promise.all([fetch('model.json').then((r) => r.json()), fetch('events.json').then((r) => r.json()), fetch('places.json').then((r) => r.json())]);
   const getJ = async (u) => { try { const r = await fetch(u, { signal: AbortSignal.timeout(6000) }); return r.ok ? await r.json() : null; } catch { return null; } };
   [LIVE, PEOPLE] = await Promise.all([getJ('/api/live'), getJ('/api/people')]);
+  pkSample();
+  // 화면을 열어 두면 2분마다 실시간 주차대수를 다시 받아 빈자리·만차 예상을 고친다
+  setInterval(async () => { const L = await getJ('/api/live'); if (L) { LIVE = L; pkSample(); $('#gLive').innerHTML = liveText(); } }, 2 * 60 * 1000);
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === b.dataset.tab));

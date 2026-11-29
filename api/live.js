@@ -4,11 +4,14 @@
 // 5분 동안 캐시한다.
 
 const PARKING_URL = 'https://www.ksponco.or.kr/online/main/parking.do';
+// 기관 공개 API '올림픽공원 실시간 주차현황'(동2·남2·북2문 합계, 공개 키) — 1분마다 새로 받는다
+const PARKING_API = 'https://www.ksponco.or.kr/online/main/parkingorsApi.do?apiKey=PARKING21803504';
+const CAPACITY = 2200; // 기관 '주차장 예상 이용률' 화면의 '2,200대 가능'(동2·남2·북2문)
 const EVENTS_URL = 'https://www.ksponco.or.kr/olympicpark/eventInfo/eventInfoList?mid=a20301010100';
 const VENUE_ALIAS = { '체조경기장': 'KSPO DOME', 'KSPO돔': 'KSPO DOME', '핸드볼경기장': '티켓링크 라이브 아레나', '올림픽공원 우리금융아트홀': '우리금융아트홀' };
 
 const strip = (s) => s.replace(/<!--[\s\S]*?-->/g, '');
-const text = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+const text = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
 const venueName = (v) => { v = v.trim(); return VENUE_ALIAS[v] || v.replace(/^올림픽공원\s*/, ''); };
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -20,7 +23,7 @@ export function parseParking(html) {
   const dm = h.match(/<option value="(\d{4}-\d{2}-\d{2})"/);
   out.date = dm ? dm[1] : null;
   for (const tr of h.match(/<tr[\s\S]*?<\/tr>/g) || []) {
-    const tds = (tr.match(/<td[\s\S]*?<\/td>/g) || []).map(text);
+    const tds = (tr.match(/<t[dh][\s\S]*?<\/t[dh]>/g) || []).map(text);
     if (tds.length === 4 && /\d{1,2}:\d{2}\s*~\s*\d{1,2}:\d{2}/.test(tds[1])) {
       const [s, e] = tds[1].split('~').map((x) => x.trim());
       out.shows.push({ title: tds[0], start: s.padStart(5, '0'), end: e.padStart(5, '0'), venue: venueName(tds[2]), minutes: parseInt(tds[3], 10) || null });
@@ -80,14 +83,33 @@ export function parseEvents(html) {
 }
 
 let cache = { at: 0, data: null };
+let pcache = { at: 0, sum: null };
+const kst = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString();
+async function parkingSum(get) {
+  if (pcache.sum != null && Date.now() - pcache.at < 60 * 1000) return pcache;
+  const j = JSON.parse(await get(PARKING_API));
+  const n = Number((Array.isArray(j) ? j[0] : j).parking_sum);
+  if (!Number.isFinite(n)) throw new Error('bad');
+  pcache = { at: Date.now(), sum: n };
+  return pcache;
+}
 export default async function handler(req, res) {
-  if (cache.data && Date.now() - cache.at < 5 * 60 * 1000) return res.status(200).json(cache.data);
   const get = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (olpark-yebo)' }, signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(r.status); return r.text(); };
-  const data = { fetchedAt: new Date().toISOString(), parking: null, events: [], errors: [] };
-  const [p, e] = await Promise.allSettled([get(PARKING_URL), get(EVENTS_URL)]);
-  if (p.status === 'fulfilled') data.parking = parseParking(p.value); else data.errors.push('parking');
-  if (e.status === 'fulfilled') data.events = parseEvents(e.value); else data.errors.push('events');
-  cache = { at: Date.now(), data };
-  res.setHeader('Cache-Control', 's-maxage=300');
+  if (!cache.data || Date.now() - cache.at >= 5 * 60 * 1000) {
+    const data = { fetchedAt: new Date().toISOString(), parking: null, events: [], errors: [] };
+    const [p, e] = await Promise.allSettled([get(PARKING_URL), get(EVENTS_URL)]);
+    if (p.status === 'fulfilled') data.parking = parseParking(p.value); else data.errors.push('parking');
+    if (e.status === 'fulfilled') data.events = parseEvents(e.value); else data.errors.push('events');
+    cache = { at: Date.now(), data };
+  }
+  const data = { ...cache.data, parking: cache.data.parking ? { ...cache.data.parking } : { shows: [], predict: [] } };
+  try {
+    const ps = await parkingSum(get);
+    const cap = (data.parking.live && data.parking.live.capacity) || CAPACITY;
+    data.parking.live = { parked: ps.sum, capacity: cap, source: 'api' };
+    data.parking.date = kst().slice(0, 10);
+    data.parkingAt = new Date(ps.at).toISOString();
+  } catch { if (!data.errors.includes('parkingApi')) data.errors = [...data.errors, 'parkingApi']; }
+  res.setHeader('Cache-Control', 's-maxage=60');
   res.status(200).json(data);
 }

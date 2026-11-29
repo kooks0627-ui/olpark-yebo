@@ -64,6 +64,10 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:12px 0}
 .lv-num span{float:right;font-weight:800;color:var(--ink);font-size:1.1rem;margin-top:6px}
 .meter{height:8px;background:#edf0f4}
 .meter i{display:block;height:100%}
+.spot{margin-top:8px;border-top:1px solid var(--line);padding-top:8px;display:grid;gap:4px}
+.sp-l{font-size:1rem}.sp-l b{font-size:1.15rem;color:var(--ink)}
+.sp-t small,.sp-g small{color:var(--mute)}
+.sp-g{background:#f3f7fc;padding:6px 8px;line-height:1.5}
 .lv-src{display:block;color:var(--mute);font-size:.78rem;margin-top:6px}
 
 .sec{display:flex;align-items:center;gap:8px;font-weight:700;font-size:.95rem;color:var(--ink);margin:14px 2px 7px}
