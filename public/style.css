@@ -75,8 +75,8 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:12px 0}
 .live+.sec{margin-top:4px}
 
 .ctx{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:0;padding:12px 14px}
-.ctx .t1{font-size:1.2rem;font-weight:800;letter-spacing:-.01em}
-.ctx .muted{font-size:.88rem;margin:1px 0}
+.ctx .t1{font-size:1.25rem;font-weight:800;letter-spacing:-.01em;line-height:1.35;color:var(--ink)}
+.ctx .muted{font-size:.88rem;margin:3px 0 0;color:var(--mute)}
 .picker{margin-top:8px;margin-bottom:0}
 #gSearch{width:100%;margin-bottom:10px}
 .pick{display:grid;gap:8px}
@@ -240,3 +240,14 @@ table.lots th{font-size:.8rem;color:var(--mute);font-weight:600;text-align:left;
 table.lots td{border-bottom:1px solid var(--line);padding:6px 4px;vertical-align:middle}
 table.lots td small{display:block;color:var(--mute);font-size:.78rem}
 .navb.sm{min-height:32px;padding:4px 10px;font-size:.82rem}
+
+/* 첫 화면: 실시간 정보는 접힌 한두 줄 */
+.live.mini{padding:10px 14px}
+.live.mini>summary{list-style:none;cursor:pointer;display:block;line-height:1.5}
+.live.mini>summary::-webkit-details-marker{display:none}
+.live.mini>summary .dot{display:inline-block;vertical-align:middle;margin-right:4px}
+.live.mini .mini2{display:block;color:var(--mute);font-size:.85rem}
+.live.mini .mini2 u{color:var(--blue);text-decoration:none;font-weight:700;margin-left:4px}
+.live.mini[open] .mini2 u{display:none}
+.live.mini[open]>summary{border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}
+@media (max-width:400px){.clock .cd{display:none}.appbar{gap:6px;padding:12px}}

@@ -494,16 +494,20 @@ function spotText(p) {
   }
   return `<div class="spot">${rows.join('')}</div>`;
 }
+// 다시 그려도 펼쳐 둔 상태는 그대로 유지
+function setLive() { const el = $('#gLive'); if (el) el.innerHTML = liveText(); }
 function liveText() {
+  // 실시간 주차 카드는 '날짜별 예보' 탭 맨 위에 둔다(길안내 첫 화면은 '어디에 가세요?'부터).
+  // 공원 안 인파(서울 실시간 도시데이터)는 화면에 보이지 않고, 대규모 인파일 때 안전 안내를 켜는 판단에만 쓴다.
   const p = LIVE && LIVE.parking;
-  if (!p || !p.live || p.date !== todayStr()) return peopleText() ? `<div class="live">${peopleText()}</div>` : '';
+  if (!p || !p.live || p.date !== todayStr()) return '';
   const r = p.live.parked / p.live.capacity, lv = levelOf(r);
   const pct = Math.min(100, Math.round(r * 100));
   return `<div class="live"><div class="lv-top"><span class="dot"></span><b>지금 주차장</b><span class="badge b${lv.cls}">${lv.name}</span><small>${new Date(LIVE.parkingAt || LIVE.fetchedAt).toTimeString().slice(0, 5)} 기준</small></div>
   <div class="lv-num"><b>${p.live.parked.toLocaleString()}</b> / ${p.live.capacity.toLocaleString()}대 <span>${pct}%</span></div>
   <div class="meter"><i class="b${lv.cls}" style="width:${pct}%"></i></div>
   ${spotText(p)}
-  <small class="lv-src">동2·남2·북2문 주차장 합계 · 한국체육산업개발 실시간 주차현황(1분마다 갱신)</small>${peopleText()}</div>`;
+  <small class="lv-src">동2·남2·북2문 주차장 합계 · 한국체육산업개발 실시간 주차현황(1분마다 갱신)</small></div>`;
 }
 function searchItems(q) {
   q = q.trim().toLowerCase();
@@ -522,7 +526,7 @@ function renderGuidePicks() {
   const today = guideEvents(todayStr());
   const list = q ? evs : [...today, ...evs.filter((e) => e.date !== todayStr())].slice(0, 8);
   $('#gEvents').innerHTML =
-    (list.length ? '<div class="sub">공연</div>' + list.map((e, i) => `<button class="pbtn row2 ${G.ev && evKey(G.ev) === evKey(e) ? 'on' : ''}" data-ev="${i}"><b>${e.date === todayStr() ? '오늘' : e.date.slice(5).replace('-', '/')} ${e.start} · ${(placeOf(e.venue) || {}).id || e.venue}</b><small>${e.title}</small></button>`).join('') : '') +
+    (list.length ? '<div class="sub">공연</div>' + list.map((e, i) => `<button class="pbtn row2 ${G.ev && evKey(G.ev) === evKey(e) ? 'on' : ''}" data-ev="${i}"><b>${e.title}</b><small>${e.date === todayStr() ? '오늘' : e.date.slice(5).replace('-', '/')} ${e.start} · ${(placeOf(e.venue) || {}).id || e.venue}</small></button>`).join('') : '') +
     (places.length ? '<div class="sub">공연 없이 시설 이용</div>' + places.map((p, i) => `<button class="pbtn row2 ${G.ev && G.ev.place && G.ev.venue === p.id ? 'on' : ''}" data-pl="${i}"><b>${p.id}</b><small>${p.type} · 가까운 출입문 ${p.gates[0]}</small></button>`).join('') : '') +
     (!list.length && !places.length ? '<p class="muted">찾는 공연이나 건물이 없습니다.</p>' : '');
   $('#gEvents').querySelectorAll('[data-ev]').forEach((b) => b.addEventListener('click', () => { G.ev = list[+b.dataset.ev]; G.sit = G.sit || 'go'; $('#gPicker').hidden = true; saveGuide(); renderGuide(); }));
@@ -537,7 +541,9 @@ function renderGuidePicks() {
   $('#gLoc').classList.toggle('on', !!G.pos);
   const sitName = G.ev && G.ev.place ? { go: '가는 길', home: '집에 가는 길' }[G.sit] : { go: '공연 보러 가는 중', home: '공연 끝, 집에 가는 길' }[G.sit] || '';
   $('#gCtx').innerHTML = G.ev
-    ? `<div class="muted">${G.ev.date === todayStr() ? '오늘' : G.ev.date} · ${sitName}</div><div class="t1">${G.ev.place ? '' : G.ev.start + ' '}${(placeOf(G.ev.venue) || {}).id || G.ev.venue}</div><div class="muted">${G.ev.title}</div>`
+    ? (G.ev.place
+      ? `<div class="muted">${G.ev.date === todayStr() ? '오늘' : G.ev.date} · ${sitName}</div><div class="t1">${(placeOf(G.ev.venue) || {}).id || G.ev.venue}</div>`
+      : `<div class="t1">${G.ev.title}</div><div class="muted">${G.ev.date === todayStr() ? '오늘' : G.ev.date.slice(5).replace('-', '/')} ${G.ev.start} · ${(placeOf(G.ev.venue) || {}).id || G.ev.venue} · ${sitName}</div>`)
     : '<div class="t1">어디에 가세요?</div><div class="muted">[바꾸기]를 눌러 공연이나 건물을 고르세요</div>';
   $('#gSitRow').querySelectorAll('[data-sit]').forEach((b) => { b.querySelector('b').textContent = b.dataset.sit === 'go' ? (G.ev && G.ev.place ? '가는 길' : '공연 보러 가는 중') : (G.ev && G.ev.place ? '집에 가는 길' : '공연 끝, 집에 가요'); });
   if (!G.ev) $('#gPicker').hidden = false;
@@ -617,7 +623,10 @@ function guideGo(e, v) {
     else if (late) head = '<b>지금 바로 출발하세요</b>';
     else head = `<b>${hm(arriveBy)}</b> 전에 주차하세요`;
     if (late) notes.push(`<div class="warn">${fa && fa.now ? '지금 동2·남2·북2문 주차장이 만차 수준입니다. 자리를 찾아 도는 차가 많으면 공연 시간에 늦을 수 있습니다. <b>가까운 역에 차를 두고 지하철로 오거나, P1 주차장(562대)으로 바로 가세요.</b>' : `권장 도착 시각(${hm(arriveBy)})이 지났습니다.${fullM != null ? ` ${hm(fullM)} 무렵 만차가 예상되니 지금 바로 오세요.` : ''} 공연장 앞 주차장(${(v.lot || '').split('·')[0]})이 차 있으면 기다리지 말고 P1 주차장(562대)으로 가세요.`}</div>`);
+    const LPk = LIVE && LIVE.parking;
+    const liveNow = e.date === todayStr() && LPk && LPk.live && LPk.date === e.date ? `<b>지금 주차장 ${Math.min(100, Math.round(LPk.live.parked / LPk.live.capacity * 100))}% · 남은 자리 약 ${Math.max(LPk.live.capacity - LPk.live.parked, 0).toLocaleString()}자리</b> <small>(동2·남2·북2문 합계, 실시간)</small>` : '';
     items = [
+      ...(liveNow ? [liveNow] : []),
       ...(e.place ? [] : [`공연 1시간 전 주차장: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullM != null ? ` · <b>${hm(fullM)} 무렵 만차 예상</b>${fa.src !== '예보' ? ` <small>(${fa.src})</small>` : ''}` : ''}<br><span class="stat">통계상 차의 절반은 공연 ${fmtOff(f.in50Min)}까지 들어옵니다.</span>`]),
       ...lotAdvice(v, rNow),
       `주차요금: ${I.fee || '소형 10분당 600원'}${e.place || arriveBy == null ? '' : (() => { const out = endOf(e).min + 30, inM = Math.min(arriveBy, start - 30); return `<br><b>이번 공연 예상 요금: 약 ${parkFee(out - inM).toLocaleString()}원</b> <small>(${hm(inM)} 주차 ~ ${hm(out)} 출차 기준, 소형·할인 전)</small>`; })()}`,
@@ -863,7 +872,7 @@ function shareGuide(e, v, r, sub) {
 
 function renderGuide() {
   renderGuidePicks();
-  $('#gLive').innerHTML = liveText();
+  setLive();
   const out = $('#gOut');
   if (!G.ev || !G.sit) { out.innerHTML = ''; return; }
   if (!G.mode) { out.innerHTML = '<p class="muted" style="text-align:center">어떻게 이동하시나요? 위에서 하나만 누르세요.</p>'; return; }
@@ -883,7 +892,7 @@ function renderGuide() {
 
 function tickClock() {
   const d = new Date(), wd = '일월화수목금토'[d.getDay()];
-  const el = $('#clock'); if (el) el.innerHTML = `${d.getMonth() + 1}월 ${d.getDate()}일 (${wd}) <b>${pad(d.getHours())}:${pad(d.getMinutes())}</b>`;
+  const el = $('#clock'); if (el) el.innerHTML = `<span class="cd">${d.getMonth() + 1}월 ${d.getDate()}일 (${wd}) </span><b>${pad(d.getHours())}:${pad(d.getMinutes())}</b>`;
 }
 tickClock(); setInterval(tickClock, 15000);
 
@@ -1037,7 +1046,7 @@ async function init() {
   pkSample();
   if (window.renderIntl) window.renderIntl();
   // 화면을 열어 두면 2분마다 실시간 주차대수를 다시 받아 빈자리·만차 예상을 고친다
-  setInterval(async () => { const L = await getJ('/api/live'); if (L) { LIVE = L; pkSample(); $('#gLive').innerHTML = liveText(); if (window.renderIntl) window.renderIntl(); } }, 2 * 60 * 1000);
+  setInterval(async () => { const L = await getJ('/api/live'); if (L) { LIVE = L; pkSample(); setLive(); if (window.renderIntl) window.renderIntl(); } }, 2 * 60 * 1000);
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === b.dataset.tab));
