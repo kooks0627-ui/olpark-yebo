@@ -488,7 +488,7 @@ function guideHome(e, v) {
       const mine = waves[pickByShare(waves, waves.map(() => 1))];
       head = mine.d ? `<b>${hm(end + mine.d)}</b>에 출차하세요` : `<b>${hm(end)}</b> 끝나면 바로 출차하세요`;
       notes.push(`<div class="safe">공연이 끝나면 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나갑니다. 모두 바로 나가면 출구 대기가 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분입니다. 이 안내를 받는 분들을 ${n}개 시간대로 나눠 내보내면 시간대마다 대기가 약 ${waveWait}분으로 줄어듭니다.</div>`);
-      items.push(`<b>나눠 나가기</b><table class="slots">${waves.map((x) => `<tr class="${x === mine ? 'me' : ''}"><td>${hm(end + x.d)}${x.d ? '' : ' (바로)'}</td><td>대기 약 ${waveWait}분</td><td>${x === mine ? '내 출발 시각' : ''}</td></tr>`).join('')}</table><span class="stat">차 안에서 막혀 있는 대신 공원에서 쉬거나 식사를 하고 나가세요.</span>`);
+      items.push(`<b>나눠 나가기</b><table class="slots">${waves.map((x) => `<tr class="${x === mine ? 'me' : ''}"><td>${hm(end + x.d)}${x.d ? '' : ' (바로)'}</td><td>대기 약 ${waveWait}분</td><td>${x === mine ? '내 출발 시각' : ''}</td></tr>`).join('')}</table><span class="stat">차 안에서 막혀 있는 대신 공원에서 쉬거나 식사를 하고 나가세요.</span><div class="nav"><a class="navb" href="https://www.ksponco.or.kr/olympicpark/menu.es?mid=a20106010000" target="_blank" rel="noopener">식당·카페 보기</a><a class="navb" href="https://www.ksponco.or.kr/olympicpark/menu.es?mid=a20106020000" target="_blank" rel="noopener">화장실·편의시설</a></div>`);
     } else {
       head = '바로 출차해도 괜찮습니다';
     }

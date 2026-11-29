@@ -179,3 +179,6 @@ th{color:var(--mute);font-weight:600;background:#f7f9fb}
 table.slots{margin:6px 0;font-size:.92rem;min-width:0}
 table.slots td{padding:7px 6px}
 table.slots tr.me td{background:var(--blue-l);color:var(--blue);font-weight:700}
+.links{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.links a{display:block;background:#fff;border:1px solid var(--line);padding:12px 14px;text-decoration:none;color:var(--ink);font-weight:700}
+.links a small{display:block;color:var(--mute);font-weight:400;font-size:.82rem}
