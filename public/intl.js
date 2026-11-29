@@ -1,11 +1,11 @@
-// 올팍365 — 외국인 관람객 안내 (English · 日本語 · 中文)
+// 올팍 안전 365 — 외국인 관람객 안내 (English · 日本語 · 中文)
 // 한국어 화면 전체를 번역하지 않고, 처음 온 외국인에게 꼭 필요한 것만 한 화면에 담는다:
 // 실시간 주차·만차 예상, 공연장 가는 지하철·출구·출입문, 공연 후 덜 붐비는 역, 긴급 전화, 해외 예매 링크.
 // 데이터: 한국체육산업개발 실시간 주차현황·주차장 예상 이용률·영문 공연정보(해외 예매처), 공식 주차 안내.
 (function () {
   const L = {
     en: {
-      name: 'English', title: 'Olpark365 · Olympic Park Guide', sub: 'Concert-day guide for visitors from abroad',
+      name: 'English', title: 'Olpark Safety 365 · Olympic Park Guide', sub: 'Concert-day guide for visitors from abroad',
       pick: 'Which show are you going to?', today: 'Today', none: 'No major shows scheduled.',
       live: 'Parking near the venues (all lots via N2·E2·S2 gates)', liveSrc: 'Live data from KSPO&CO (park operator), gates N2·E2·S2',
       cars: 'cars', left: 'spaces left (approx.)', fullAt: (t) => `Expected to be full around ${t}`, fullNow: 'Parking is full now',
@@ -32,7 +32,7 @@
       date: (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', weekday: 'short' }),
     },
     ja: {
-      name: '日本語', title: 'Olpark365 · オリンピック公園ガイド', sub: '海外からの来場者向け 公演日ガイド',
+      name: '日本語', title: 'Olpark Safety 365 · オリンピック公園ガイド', sub: '海外からの来場者向け 公演日ガイド',
       pick: 'どの公演に行きますか？', today: '今日', none: '大型公演の予定はありません。',
       live: '会場周辺の駐車場（北2・東2・南2門の合計）', liveSrc: '韓国体育産業開発のリアルタイム情報（北2・東2・南2門）',
       cars: '台', left: '台分の空き（目安）', fullAt: (t) => `${t}ごろ満車の見込み`, fullNow: '現在、満車です',
@@ -59,7 +59,7 @@
       date: (d) => new Date(d + 'T00:00:00').toLocaleDateString('ja-JP', { month: 'short', day: 'numeric', weekday: 'short' }),
     },
     zh: {
-      name: '中文', title: 'Olpark365 · 奥林匹克公园指南', sub: '海外观众 演出日指南',
+      name: '中文', title: 'Olpark Safety 365 · 奥林匹克公园指南', sub: '海外观众 演出日指南',
       pick: '您要去看哪场演出？', today: '今天', none: '没有大型演出安排。',
       live: '场馆周边停车场（北2·东2·南2门合计）', liveSrc: '韩国体育产业开发 实时数据（北2·东2·南2门）',
       cars: '辆', left: '个空位（约）', fullAt: (t) => `预计${t}左右停满`, fullNow: '停车场现已停满',

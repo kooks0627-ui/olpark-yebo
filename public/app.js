@@ -1,4 +1,4 @@
-// 올팍365 — 화면 동작
+// 올팍 안전 365 — 화면 동작
 // 예측 계수(model.json)는 2025년 입출차·공연·날씨 데이터로 미리 계산해 둔 값이다.
 
 const PLACES = {
@@ -1071,7 +1071,7 @@ function verifyChart(v) {
   const line = (arr, color, w, dash) => `<polyline fill="none" stroke="${color}" stroke-width="${w}" ${dash ? 'stroke-dasharray="5 4"' : ''} points="${arr.slice(h0, h1 + 1).map((y, i) => `${X((h0 + i) * 60)},${Y(y)}`).join(' ')}"/>`;
   g += line(v.base, '#9aa5b4', 2, true) + line(v.occ, '#1f5fbf', 2.5);
   g += v.rows.map((r) => `<circle cx="${X(toMin(r.t))}" cy="${Y(r.n)}" r="3" fill="#ec7f2c"/>`).join('');
-  return g + '</svg><div class="legend"><span class="lv" style="background:#1f5fbf"></span>올팍365 <span class="lv" style="background:#9aa5b4"></span>평소 평균(공연·날씨 미반영) <span class="lv" style="background:#ec7f2c"></span>실측(10분마다)</div>';
+  return g + '</svg><div class="legend"><span class="lv" style="background:#1f5fbf"></span>올팍 안전 365 <span class="lv" style="background:#9aa5b4"></span>평소 평균(공연·날씨 미반영) <span class="lv" style="background:#ec7f2c"></span>실측(10분마다)</div>';
 }
 function renderVerify() {
   const box = $('#verify'); if (!box) return;
@@ -1085,7 +1085,7 @@ function renderVerify() {
     const better = v.maeBase > 0 ? Math.round((1 - v.mae / v.maeBase) * 100) : 0;
     const evs = eventsOn(sel);
     h += `<p>${sel}${evs.length ? ` (공연 ${evs.length}건)` : ' (공연 없음)'} · 실측 ${v.n}회(06~22시)</p>
-      <div class="vgrid"><div><div class="muted">올팍365 평균 오차</div><div class="big">±${(v.mae / v.cap * 100).toFixed(1)}%p</div><small>이용률 기준</small></div>
+      <div class="vgrid"><div><div class="muted">올팍 안전 365 평균 오차</div><div class="big">±${(v.mae / v.cap * 100).toFixed(1)}%p</div><small>이용률 기준</small></div>
       <div><div class="muted">평소 평균만 쓴 경우</div><div class="big">±${(v.maeBase / v.cap * 100).toFixed(1)}%p</div><small>${better > 0 ? `예보가 ${better}% 더 정확` : better < 0 ? `이날은 평소 평균이 ${-better}% 더 가까움` : '같음'}</small></div></div>
       ${verifyChart(v)}
       <p class="muted">예보는 실측을 보지 않고 공연 일정·날씨·2025년 입출차 기록만으로 계산한 값입니다. 예보(공원 전체 입출차 기준)와 실측(동2·남2·북2문 합계)은 범위가 달라, 각각의 기준 2,200대에 대한 이용률로 비교합니다. 실측은 GitHub에 날짜별로 공개 기록됩니다.</p>`;

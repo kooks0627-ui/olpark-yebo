@@ -1,4 +1,4 @@
-// 올팍365 — 안전 자동 운영판 (운영팀용)
+// 올팍 안전 365 — 안전 자동 운영판 (운영팀용)
 // 실시간 데이터(기관 주차 1분 · 서울 실시간 인구 5분 · 지하철 도착 1.5분 · 공연 종료 시각)로
 // 운영 단계를 자동 판정하고, 할 일 시간표·퇴장 예측·인원 배치·안내 문안을 자동으로 만든다.
 // 단계 이름과 조치는 행정안전부 「다중운집인파사고 안전관리 가이드라인」(2024.9)의 여유·주의·위험 3단계를 따른다.
@@ -285,7 +285,7 @@ function renderStage(J) {
   $('#opsStrip').innerHTML = `<button class="strip st${S.n}" data-go="now"><span class="badge b${S.cls}">인파 안전 ${S.n}단계 ${S.name}</span>${tName ? `<span class="badge b${STAGE[T.lv].cls} tb">${tName} ${T.val.match(/\((\d+%)\)/) ? T.val.match(/\((\d+%)\)/)[1] : ''}</span>` : ''}<span>${why}</span></button>
 `;
   $('#opsStrip').querySelector('[data-go]').addEventListener('click', () => showPane('now'));
-  $('#opsStage').innerHTML = overviewHtml(J) + `<div class="legend"><b>인파 안전 단계</b><span><i class="badge b1">1 여유</i>공연 중·예정·종료</span><span><i class="badge b3">2 주의</i>1만 명 이상 입장 중 · 종료 60분 전 · 3천 명 이상 퇴장 · 서울시 인파 '붐빔'</span><span><i class="badge b4">3 위험</i>1만 명 이상(함께 끝나는 건물 포함) 종료 30분 전~퇴장 30분</span><b class="lg2">주차·교통 경보</b><span>만차 임박 90% · 정원 초과 100% <small>(인파 단계와 별도)</small></span><small class="lgsrc">단계 이름·조치: 행정안전부 다중운집인파사고 안전관리 가이드라인 · 수치 기준: 올팍365 자체 기준(추정치 포함)</small></div>` + `<div class="card st st${S.n}"><div class="st-top"><span class="st-lbl">${J.isToday ? '지금 인파 안전 단계' : '이날 예상 최고 단계'}</span><span class="badge b${S.cls}">${S.n}단계 ${S.name}</span><button id="opsNoti" class="btn small">${'Notification' in window && Notification.permission === 'granted' ? '경보 알림 켜짐' : '단계가 오르면 알림 받기'}</button></div>
+  $('#opsStage').innerHTML = overviewHtml(J) + `<div class="legend"><b>인파 안전 단계</b><span><i class="badge b1">1 여유</i>공연 중·예정·종료</span><span><i class="badge b3">2 주의</i>1만 명 이상 입장 중 · 종료 60분 전 · 3천 명 이상 퇴장 · 서울시 인파 '붐빔'</span><span><i class="badge b4">3 위험</i>1만 명 이상(함께 끝나는 건물 포함) 종료 30분 전~퇴장 30분</span><b class="lg2">주차·교통 경보</b><span>만차 임박 90% · 정원 초과 100% <small>(인파 단계와 별도)</small></span><small class="lgsrc">단계 이름·조치: 행정안전부 다중운집인파사고 안전관리 가이드라인 · 수치 기준: 올팍 안전 365 자체 기준(추정치 포함)</small></div>` + `<div class="card st st${S.n}"><div class="st-top"><span class="st-lbl">${J.isToday ? '지금 인파 안전 단계' : '이날 예상 최고 단계'}</span><span class="badge b${S.cls}">${S.n}단계 ${S.name}</span><button id="opsNoti" class="btn small">${'Notification' in window && Notification.permission === 'granted' ? '경보 알림 켜짐' : '단계가 오르면 알림 받기'}</button></div>
     <p class="st-act">${act}</p>
     ${J.left.length > 1 ? `<div class="grp"><span>퇴장 묶음 고르기</span>${J.left.map((x) => `<button class="btn small ${J.g === x ? 'on' : ''}" data-g="${x.end}">${hm(x.end)} 종료 · ${x.list.map((e) => e.v.id).join('+')} · ${fmt(x.aud)}명</button>`).join('')}</div>` : ''}
     <table class="ops-t"><thead><tr><th>인파 안전 지표</th><th>지금 값</th><th>판정</th></tr></thead><tbody>${J.ind.filter((x) => !x.traffic).map((x) => `<tr><td><b>${x.k}</b><small>${x.src}</small></td><td>${x.val}<small>${x.why}</small></td><td><span class="badge b${STAGE[x.lv].cls}">${STAGE[x.lv].name}</span></td></tr>`).join('') || '<tr><td colspan="3">오늘 판정할 실시간 자료가 아직 없습니다.</td></tr>'}</tbody></table>
@@ -382,7 +382,7 @@ function renderMsg(J) {
     { k: '공연 종료 직후 방송', x: `오늘 공연을 찾아 주셔서 감사합니다. 지금 많은 관객이 한꺼번에 나가고 있습니다. 안전을 위해 서두르지 마시고 안내 요원의 지시에 따라 천천히 이동해 주십시오. ${st.length > 1 ? `${st[0].s.id}이 매우 붐빕니다. ${st.slice(1).map((s) => s.s.id).join(', ')}도 이용해 주십시오.` : ''} 차량은 ${hm(g.end + 15)} 이후 출차하시면 기다리는 시간이 줄어듭니다.` },
     { k: '10분 뒤 방송', x: `지금 역과 출구가 가장 붐비는 시간입니다. 공원 안 쉼터나 식당에서 잠시 쉬었다가 ${hm(g.end + 20)} 이후 이동하시면 안전하고 빠릅니다. 계단에서는 멈추지 마시고 오른쪽으로 걸어 주십시오.` },
     { k: '전광판(짧게)', x: `지금 ${st[0] ? st[0].s.id : '역'} 혼잡 · ${hm(g.end + 20)} 이후 이동 권장 · 차량은 ${hm(g.end + 15)} 이후 출차` },
-    { k: '문자·SNS 알림', x: `[올림픽공원] ${hm(g.end)} 공연 종료 후 역·출구가 매우 붐빕니다. 출발 시각과 덜 붐비는 역은 올팍365(${location.origin}/)에서 확인하세요.` },
+    { k: '문자·SNS 알림', x: `[올림픽공원] ${hm(g.end)} 공연 종료 후 역·출구가 매우 붐빕니다. 출발 시각과 덜 붐비는 역은 올팍 안전 365(${location.origin}/)에서 확인하세요.` },
     { k: 'English (PA)', x: `Thank you for coming. Many people are leaving at the same time. Please move slowly and follow the staff. ${st[0] ? `${st[0].s.id.replace('올림픽공원역', 'Olympic Park Station').replace('한성백제역', 'Hanseong Baekje Station').replace('몽촌토성역', 'Mongchontoseong Station')} is very crowded.` : ''} Cars: please leave after ${hm(g.end + 15)}.` },
   ];
   $('#opsMsg').innerHTML = `<div class="card"><h3>안내 문안 <small>종료 시각·역 혼잡 예측으로 자동 작성</small></h3>${st.length ? `<p class="ops-note">예상 역 이용 비율: ${st.map((s) => `${s.s.id} ${pct(s)}%`).join(' · ')}</p>` : ''}${msgs.map((m, i) => `<div class="msg"><div class="msg-h"><b>${m.k}</b><button class="btn small" data-cp="${i}">복사</button></div><p>${m.x}</p></div>`).join('')}</div>`;
@@ -434,11 +434,11 @@ function notifyIfUp(date, J) {
     const S = STAGE[J.stage], why = J.ind.filter((x) => !x.traffic && x.lv === J.stage).map((x) => x.k).join('·');
     logAdd(date, `인파 안전 단계 ${prev ? `${STAGE[prev].name} → ` : ''}${S.name} (${why || '판정'})`);
     if (prev && J.stage > prev && 'Notification' in window && Notification.permission === 'granted') {
-      try { new Notification(`올팍365 인파 안전 ${S.n}단계 ${S.name}`, { body: J.ind.filter((x) => !x.traffic && x.lv === J.stage).map((x) => `${x.k}: ${x.val}`).join('\n') }); } catch {}
+      try { new Notification(`올팍 안전 365 인파 안전 ${S.n}단계 ${S.name}`, { body: J.ind.filter((x) => !x.traffic && x.lv === J.stage).map((x) => `${x.k}: ${x.val}`).join('\n') }); } catch {}
     }
     store.set(`ops_stage_${date}`, J.stage);
   }
-  document.title = `${J.stage >= 3 ? '[위험] ' : J.stage === 2 ? '[주의] ' : ''}올팍365 · 안전 자동 운영판`;
+  document.title = `${J.stage >= 3 ? '[위험] ' : J.stage === 2 ? '[주의] ' : ''}올팍 안전 365 · 운영판`;
   const tl = J.traffic ? J.traffic.lv : 1, ptl = store.get(`ops_tstage_${date}`, 0);
   if (tl !== ptl) { if (ptl || tl > 1) logAdd(date, `주차·교통 경보: ${tl >= 3 ? '정원 초과' : tl === 2 ? '만차 임박' : '정상'} (${J.traffic.val.split(' · ')[0]})`); store.set(`ops_tstage_${date}`, tl); }
 }
