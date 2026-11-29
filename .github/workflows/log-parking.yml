@@ -1,5 +1,5 @@
 name: 실시간 주차 기록
-# GitHub 예약 실행은 자주 늦거나 건너뛴다. 그래서 한 번 실행되면 약 5시간 40분 동안 머물며 10분마다 기록하고,
+# GitHub 예약 실행은 자주 늦거나 건너뛴다. 그래서 한 번 실행되면 약 5시간 40분 동안 머물며 5분마다 기록하고,
 # 예약(매시 정각)은 이 실행이 끊겼을 때 다시 이어 주는 역할만 한다(같은 실행이 겹치지 않게 대기열 1개).
 on:
   schedule:
@@ -10,7 +10,7 @@ on:
     paths: ['scripts/log-parking.mjs', '.github/workflows/log-parking.yml']
 permissions:
   contents: write
-concurrency: { group: log-parking, cancel-in-progress: false }
+concurrency: { group: log-parking-5m, cancel-in-progress: false }
 jobs:
   log:
     runs-on: ubuntu-latest
@@ -20,7 +20,7 @@ jobs:
         with: { path: app }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - name: 10분마다 기록 (약 5시간 40분)
+      - name: 5분마다 기록 (약 5시간 40분)
         env:
           REPO: ${{ github.repository }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -33,6 +33,6 @@ jobs:
             git clone -q --depth 1 --branch data "$URL" data 2>/dev/null || { mkdir data && cd data && git init -q -b data && git remote add origin "$URL" && cd ..; }
             ( cd data && node ../app/scripts/log-parking.mjs || true
               git add log && git commit -qm "실시간 주차 기록 $(TZ=Asia/Seoul date +%F\ %H:%M)" && git push -q origin data || true )
-            # 다음 10분 경계까지 기다림
-            sleep $(( 600 - $(date +%s) % 600 + 5 ))
+            # 다음 5분 경계까지 기다림(공연 입장·퇴장 흐름을 더 촘촘히)
+            sleep $(( 300 - $(date +%s) % 300 + 5 ))
           done
