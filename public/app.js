@@ -58,10 +58,33 @@ function dayType(date) {
   const d = new Date(date + 'T00:00:00').getDay();
   return d === 0 || d === 6 || (MODEL.holidays || []).includes(date) ? 'we' : 'wd';
 }
+let WX = {}; // 날짜별 시간대 날씨 예보 {date: {temp:[24], rain:[24], hum:[24], wdir:[24]}}
+async function loadForecast() {
+  try {
+    const u = 'https://api.open-meteo.com/v1/forecast?latitude=37.5207&longitude=127.1214&hourly=temperature_2m,precipitation,relative_humidity_2m,wind_direction_10m&timezone=Asia%2FSeoul&forecast_days=16';
+    const j = await (await fetch(u)).json();
+    j.hourly.time.forEach((t, i) => {
+      const d = t.slice(0, 10), h = +t.slice(11, 13);
+      WX[d] = WX[d] || { temp: [], rain: [], hum: [], wdir: [] };
+      WX[d].temp[h] = j.hourly.temperature_2m[i]; WX[d].rain[h] = j.hourly.precipitation[i];
+      WX[d].hum[h] = j.hourly.relative_humidity_2m[i]; WX[d].wdir[h] = j.hourly.wind_direction_10m[i];
+    });
+  } catch { WX = {}; }
+}
+function tbinOf(t) { const b = MODEL.tbins; for (let i = 0; i < b.length - 1; i++) if (t > b[i] && t <= b[i + 1]) return i; return 2; }
+function wxFactor(date, h) {
+  const w = WX[date];
+  let f = MODEL.monf[String(+date.slice(5, 7))] || 1;
+  if (w && w.temp[h] != null) {
+    if (w.rain[h] >= 1) f *= MODEL.wetf;
+    f *= MODEL.tf[String(tbinOf(w.temp[h]))] || 1;
+  }
+  return f;
+}
 function predictDay(date) {
   const dt = dayType(date);
   const evs = eventsOn(date);
-  const occ = MODEL.base[dt].slice();
+  const occ = MODEL.base[dt].map((b, h) => (h >= 9 && h <= 21 ? b * wxFactor(date, h) : b));
   for (const e of evs) {
     const sh = parseInt(e.start, 10);
     MODEL.eff.forEach((v, i) => {
@@ -70,6 +93,21 @@ function predictDay(date) {
     });
   }
   return { occ, ratio: occ.map((o) => o / MODEL.cap), evs };
+}
+const DIRS = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+function wxText(date, h) {
+  const w = WX[date]; if (!w || w.temp[h] == null) return '';
+  const rain = w.rain[h] >= 0.1 ? `비 ${w.rain[h]}mm` : '비 없음';
+  return `${h}시 날씨: ${Math.round(w.temp[h])}도 · ${rain} · 습도 ${w.hum[h]}% · ${DIRS[Math.round(w.wdir[h] / 45) % 8]}풍`;
+}
+function wxAdvice(date, h0, h1) {
+  const w = WX[date]; if (!w) return '';
+  const rainy = w.rain.slice(h0, h1 + 1).some((r) => r >= 1);
+  const cold = w.temp.slice(h0, h1 + 1).some((t) => t <= 0);
+  const tips = [];
+  if (rainy) tips.push(`비 예보가 있습니다. 2025년 기록으로 비 오는 시간에는 주차 차량이 평소보다 약 ${Math.round((1 - MODEL.wetf) * 100)}% 적었고, 비 오는 공연 날에는 공연 전 추가로 들어온 차량이 맑은 날보다 적었습니다. 대신 역과 실내 대기 공간이 붐빌 수 있습니다.`);
+  if (cold) tips.push('영하의 날씨가 예보되어 있습니다. 야외 대기 시간을 줄이도록 입장 시각에 맞춰 도착하세요.');
+  return tips.map((t) => `<div class="safe">${t}</div>`).join('');
 }
 function exitWait(audience) {
   // 공연 뒤 한꺼번에 빠져나가는 차량 수 / 출구 처리량
@@ -85,10 +123,20 @@ function renderForecast() {
   $('#fEvents').innerHTML = evs.length
     ? '<h3>이날 공연</h3>' + evs.map((e) => `<div class="ev-item"><span><b>${e.start}</b> ${e.venue} · ${e.title}</span><span>관람객 약 ${Number(e.audience).toLocaleString()}명</span></div>`).join('')
     : '<h3>이날 공연</h3><p class="muted">등록된 대형 공연이 없습니다.</p>';
+  const isToday = date === todayStr();
+  const nowH = new Date().getHours();
   const peakH = ratio.indexOf(Math.max(...ratio));
   const lv = levelOf(ratio[peakH]);
-  const fullH = ratio.findIndex((r) => r >= 0.9);
-  let html = `<div class="muted">가장 붐비는 시간</div><div class="big">${peakH}시 · <span class="badge b${lv.cls}">${lv.name}</span></div>`;
+  const fullH = ratio.findIndex((r, h) => r >= 0.9 && (!isToday || h >= nowH));
+  let html = '';
+  if (isToday) {
+    const ln = levelOf(ratio[nowH]);
+    html += `<div class="muted">지금(${nowH}시) 주차장 예상</div><div class="big"><span class="badge b${ln.cls}">${ln.name}</span> 약 ${Math.round(Math.min(ratio[nowH], 1) * 100)}%</div>`;
+    const nextBusy = ratio.findIndex((r, h) => h > nowH && levelOf(r).cls >= 3);
+    if (nextBusy > 0) html += `<p><b>${nextBusy}시부터 혼잡해질 것으로 예상됩니다.</b></p>`;
+    html += '<hr class="sep">';
+  }
+  html += `<div class="muted">가장 붐비는 시간</div><div class="big">${peakH}시 · <span class="badge b${lv.cls}">${lv.name}</span></div>`;
   if (fullH >= 0) html += `<p><b>${fullH}시 무렵 주차장이 거의 찰 것으로 예상됩니다.</b> 차를 가져오신다면 ${Math.max(fullH - 1, 0)}시 전에 도착하거나 지하철(5·8·9호선)을 이용하세요.</p>`;
   else if (lv.cls >= 3) html += '<p>주차장이 붐빕니다. 가능하면 지하철을 이용하세요.</p>';
   else html += '<p>주차에 큰 어려움은 없을 것으로 보입니다.</p>';
@@ -96,57 +144,21 @@ function renderForecast() {
     const w = exitWait(e.audience);
     if (w.clearMin >= 15) html += `<p>${e.title} 끝난 뒤 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나가 <b>출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분</b> 걸릴 수 있습니다.</p>`;
   }
+  const wxs = wxText(date, isToday ? nowH : peakH); if (wxs) html += `<p class="muted">${wxs}</p>`; html += wxAdvice(date, 9, 21);
   $('#fSummary').innerHTML = html;
   const evHours = new Set(evs.map((e) => parseInt(e.start, 10)));
   $('#fChart').innerHTML = ratio.map((r, h) => {
     const l = levelOf(r);
-    return `<div class="bar ${evHours.has(h) ? 'ev' : ''}" title="${h}시 ${Math.round(Math.min(r, 1.2) * 100)}%"><i style="height:${Math.min(r, 1.05) * 95}%;background:var(--l${l.cls})"></i>${h % 3 === 0 ? `<span>${h}</span>` : ''}</div>`;
+    const nowCls = isToday && h === nowH ? ' now' : '';
+    return `<div class="bar ${evHours.has(h) ? 'ev' : ''}${nowCls}" title="${h}시 ${Math.round(Math.min(r, 1.2) * 100)}%"><i style="height:${Math.min(r, 1.05) * 95}%;background:var(--l${l.cls})"></i>${nowCls ? '<span class="nowl">지금</span>' : h % 3 === 0 ? `<span>${h}</span>` : ''}</div>`;
   }).join('');
 }
 
-// ---------- 2. 내 위치 ----------
-let lastPos = null;
-function renderHere() {
-  if (!lastPos) return;
-  const easy = $('#easyMode').checked;
-  const dest = PLACES.venues.find((v) => v.id === $('#dest').value) || PLACES.venues[0];
-  const date = todayStr();
-  const { ratio } = predictDay(date);
-  const h = new Date().getHours();
-  const lv = levelOf(ratio[h]);
-  const gates = PLACES.gates.map((g) => ({ ...g, d: distM(lastPos, g), dv: distM(g, dest) }))
-    .sort((a, b) => (easy ? a.dv - b.dv : a.d - b.d));
-  const st = PLACES.stations.map((s) => ({ ...s, d: distM(lastPos, s) })).sort((a, b) => a.d - b.d);
-  const inPark = distM(lastPos, { lat: 37.5185, lng: 127.1220 }) < 1500;
-  let html = '';
-  if (!inPark) html += '<div class="card"><p>지금 위치가 올림픽공원에서 1.5km 넘게 떨어져 있습니다. 아래 안내는 공원에 왔을 때 기준으로 보세요.</p></div>';
-  html += `<div class="card"><h3>${easy ? '목적지에 가장 가까운 출입문' : '가장 가까운 출입문'}</h3>` +
-    gates.slice(0, 3).map((g, i) => `<div class="opt ${i === 0 ? 'best' : ''}"><b>${g.id}</b> · 지금 위치에서 걸어서 약 ${walkMin(g.d)}분 · ${dest.id}까지 약 ${walkMin(g.dv)}분</div>`).join('') +
-    `<p class="muted">지금 주차장 예보: <span class="badge b${lv.cls}">${lv.name}</span></p>` +
-    (easy ? '<p class="muted">이동 약자 모드는 목적지와 가까운 출입문을 먼저 보여 줍니다. 계단·경사로 정보가 개방되면 더 정확하게 안내할 수 있습니다.</p>' : '') + '</div>';
-  html += '<div class="card"><h3>가까운 지하철역</h3>' + st.map((s) => `<div class="ev-item"><span><b>${s.id}</b> ${s.lines}</span><span>걸어서 약 ${walkMin(s.d)}분</span></div>`).join('') + '</div>';
-  $('#hereOut').innerHTML = html;
-}
-function locate() {
-  if (!navigator.geolocation) { $('#hereOut').innerHTML = '<div class="card">이 브라우저에서는 위치 기능을 쓸 수 없습니다.</div>'; return; }
-  $('#hereOut').innerHTML = '<div class="card">위치를 확인하고 있습니다…</div>';
-  navigator.geolocation.getCurrentPosition(
-    (p) => { lastPos = { lat: p.coords.latitude, lng: p.coords.longitude }; renderHere(); },
-    () => { $('#hereOut').innerHTML = '<div class="card">위치 권한이 허용되지 않았습니다. 브라우저 설정에서 위치 권한을 허용해 주세요.</div>'; },
-    { enableHighAccuracy: true, timeout: 10000 }
-  );
-}
-
-// ---------- 3. 귀가 ----------
-function renderHome() {
-  const v = PLACES.venues.find((x) => x.id === $('#hVenue').value);
-  const aud = Number($('#hAud').value) || 0;
+// ---------- 귀가 계산 ----------
+function homePlan(v, aud) {
   const subwayPeople = aud * MODEL.subwayShare;
-  // 각 역까지 걷는 시간 + 대기 시간을 계산해 사람을 나눈다(대기는 남은 사람 수 / 역 처리량)
   const st = PLACES.stations.map((s) => ({ ...s, walk: walkMin(distM(v, s)) }));
-  const naive = st.map((s, i) => (i === 0 ? subwayPeople * 0.85 : subwayPeople * 0.075));
   const waitOf = (people, s) => Math.round(people / s.cap / 2);
-  // 균형 배분: 총 소요 시간이 비슷해지도록 반복 조정
   let share = st.map(() => subwayPeople / st.length);
   for (let k = 0; k < 200; k++) {
     const t = st.map((s, i) => s.walk + waitOf(share[i], s));
@@ -154,19 +166,11 @@ function renderHome() {
     const move = Math.min(share[hi], subwayPeople * 0.01);
     share[hi] -= move; share[lo] += move;
   }
-  const end = $('#hEnd').value;
-  let html = `<div class="card summary"><div class="muted">${v.id} · ${end} 종료 · 지하철 이용 약 ${Math.round(subwayPeople).toLocaleString()}명 예상</div>`;
-  html += `<div class="big">모두 올림픽공원역으로 가면 대기 약 ${waitOf(naive[0], st[0])}분</div><p>아래처럼 나눠 가면 대기가 줄어듭니다.</p></div>`;
-  html += '<div class="card"><h3>추천 귀가 경로</h3>' + st.map((s, i) => {
-    const total = s.walk + waitOf(share[i], s);
-    return { s, i, total };
-  }).sort((a, b) => a.total - b.total).map(({ s, i, total }, k) => `<div class="opt ${k === 0 ? 'best' : ''}"><b>${s.id}</b> (${s.lines}) · 걸어서 ${s.walk}분 + 대기 약 ${waitOf(share[i], s)}분 = <b>약 ${total}분</b><div class="muted">권장 인원 약 ${Math.round(share[i]).toLocaleString()}명</div></div>`).join('') + '</div>';
-  const w = exitWait(aud);
-  html += `<div class="card"><h3>차를 가져온 경우</h3><p>공연 뒤 차량 약 ${w.cars.toLocaleString()}대가 나갑니다. 출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분 걸릴 수 있습니다. 공연이 끝나고 30분쯤 쉬었다가 나가면 대기가 크게 줄어듭니다.</p></div>`;
-  html += '<p class="note">대기 시간은 역별 처리 인원(추정)과 공연 관람객 수로 계산한 예상값입니다.</p>';
-  $('#homeOut').innerHTML = html;
+  const near = st.slice().sort((a, b) => a.walk - b.walk)[0];
+  const naiveWait = waitOf(subwayPeople * 0.85, near);
+  const opts = st.map((s, i) => ({ s, wait: waitOf(share[i], s), people: share[i], total: s.walk + waitOf(share[i], s) })).sort((a, b) => a.total - b.total);
+  return { subwayPeople, near, naiveWait, opts };
 }
-
 // ---------- 4. 물어보기 ----------
 function contextText() {
   const t = todayStr();
@@ -222,6 +226,8 @@ function renderAdmin() {
     else if (lv.cls >= 3) acts.push(`${Math.max(peakH - 2, 0)}시부터 주차 안내 인력 배치`);
     if (w.clearMin >= 30) acts.push('공연 종료 후 출구 개방 확대·분산 출차 안내');
     if (aud >= 10000) acts.push('귀가 분산 안내(한성백제역·몽촌토성역) 문자·현장 안내');
+    const wx = WX[d]; const rainy = wx && wx.rain.slice(peakH - 3, peakH + 3).some((r) => r >= 1);
+    if (rainy) acts.push('비 예보: 야외 주차 안내 축소, 실내 대기 공간·실내 행사 안내 강화');
     return { d, evs, peak, peakH, lv, w, acts };
   });
   const risky = rows.filter((r) => r.lv.cls >= 3).length;
@@ -237,6 +243,215 @@ function renderTopDays() {
     `<p class="muted">기준 수용 대수 ${MODEL.cap.toLocaleString()}대는 2025년 실제로 동시에 주차된 차량 수의 상위 값입니다.</p>`;
 }
 
+
+// ---------- 공연 길안내 (첫 화면) ----------
+const G = { ev: null, sit: null, mode: null, pos: null };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const hm = (mins) => `${pad(Math.floor(((mins % 1440) + 1440) % 1440 / 60))}:${pad(((mins % 60) + 60) % 60)}`;
+const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const SHOW_LEN = 150; // 공연 길이(분) 기본값
+const venueOf = (e) => PLACES.venues.find((v) => v.id === e.venue) || PLACES.venues[0];
+const evKey = (e) => `${e.date}|${e.start}|${e.venue}`;
+
+function guideEvents(date) {
+  return eventsOn(date).sort((a, b) => a.start.localeCompare(b.start));
+}
+function renderGuidePicks() {
+  const date = $('#gDate').value;
+  const evs = guideEvents(date);
+  $('#gEvents').innerHTML = evs.length
+    ? evs.map((e, i) => `<button class="pbtn ${G.ev && evKey(G.ev) === evKey(e) ? 'on' : ''}" data-i="${i}"><b>${e.start} ${e.venue}</b><small>${e.title}</small></button>`).join('')
+    : '<p class="muted">이 날짜에는 등록된 대형 공연이 없습니다. 다른 날짜를 골라 보세요.</p>';
+  $('#gEvents').querySelectorAll('.pbtn').forEach((b) => b.addEventListener('click', () => { G.ev = evs[+b.dataset.i]; if (!G.sit) G.sit = 'go'; saveGuide(); renderGuide(); }));
+  document.querySelectorAll('[data-sit]').forEach((b) => b.classList.toggle('on', b.dataset.sit === G.sit));
+  document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === G.mode));
+  const sitName = { go: '공연 보러 가는 중', home: '공연 끝, 집에 가는 길' }[G.sit] || '';
+  $('#gCtx').innerHTML = G.ev
+    ? `<div class="muted">${G.ev.date === todayStr() ? '오늘' : G.ev.date} · ${sitName}</div><div class="t1">${G.ev.start} ${G.ev.venue}</div><div class="muted">${G.ev.title}</div>`
+    : '<div class="t1">보는 공연을 골라 주세요</div><div class="muted">오른쪽 [바꾸기]를 누르세요</div>';
+  if (!G.ev) $('#gPicker').hidden = false;
+}
+function saveGuide() { store.set('olpark_guide', { ev: G.ev && evKey(G.ev), sit: G.sit, mode: G.mode }); }
+
+function stepsHtml(items) { return items.map((t, i) => `<div class="step"><span class="num">${i + 1}</span><div>${t}</div></div>`).join(''); }
+
+function guideGo(e, v) {
+  const start = toMin(e.start);
+  const { ratio } = predictDay(e.date);
+  const sh = Math.floor(start / 60);
+  const gate = PLACES.gates.map((g) => ({ ...g, d: distM(g, v) })).sort((a, b) => a.d - b.d)[0];
+  const st = PLACES.stations.map((s) => ({ ...s, w: walkMin(distM(s, v)) })).sort((a, b) => a.w - b.w);
+  const notes = [];
+  let head = '', items = [];
+  if (G.mode === 'car') {
+    let fullH = -1;
+    for (let h = Math.max(sh - 6, 0); h <= sh; h++) if (ratio[h] >= 0.9) { fullH = h; break; }
+    const deadline = fullH >= 0 ? Math.min(fullH * 60 - 30, start - 60) : start - 60;
+    const lvAt = levelOf(ratio[Math.max(sh - 1, 0)]);
+    head = `늦어도 <b>${hm(deadline)}</b>까지 주차하세요`;
+    items = [
+      `공연 1시간 전(${hm(start - 60)}) 주차장 예상: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullH >= 0 ? ` · <b>${fullH}시 무렵 만차 위험</b>` : ''}`,
+      `${v.id}에서 가까운 <b>${gate.id}</b> 쪽 주차장을 이용하세요. 내려서 걸어서 약 ${walkMin(gate.d)}분입니다.`,
+      `주차요금은 소형 10분당 600원, 하루 최대 20,000원입니다.`,
+      `공연이 끝난 뒤 출차가 오래 걸립니다(이 화면에서 '공연 끝, 집에 가요'를 누르면 미리 볼 수 있습니다).`,
+    ];
+    if (fullH >= 0 && fullH * 60 <= start - 60) notes.push('<div class="warn">이날은 공연 시작 전에 주차장이 찰 위험이 큽니다. 가능하면 대중교통을 이용하세요.</div>');
+  } else if (G.mode === 'transit') {
+    const s0 = st[0];
+    head = `<b>${s0.id}</b>(${s0.lines})에서 내리세요`;
+    items = [
+      `${s0.id}에서 ${v.id}까지 걸어서 약 ${s0.w}분입니다.${v.id === 'KSPO DOME' && s0.id === '올림픽공원역' ? ' 4번 출구로 나가면 가깝습니다.' : ''}`,
+      `공연 시작 직전에는 역과 입구가 가장 붐빕니다. <b>${hm(start - 60)} 전</b>에 도착하면 여유 있게 입장할 수 있습니다.`,
+      `다른 역: ${st.slice(1).map((s) => `${s.id}(${s.lines}) 걸어서 ${s.w}분`).join(', ')}`,
+    ];
+  } else {
+    if (G.pos) {
+      const g = PLACES.gates.map((x) => ({ ...x, t: distM(G.pos, x) + distM(x, v) })).sort((a, b) => a.t - b.t)[0];
+      const total = walkMin(distM(G.pos, g) + distM(g, v));
+      head = `<b>${g.id}</b>으로 들어가면 ${v.id}까지 약 <b>${total}분</b>`;
+      items = [`지금 위치에서 ${g.id}까지 약 ${walkMin(distM(G.pos, g))}분, ${g.id}에서 ${v.id}까지 약 ${walkMin(distM(g, v))}분입니다.`];
+      if (distM(G.pos, v) > 3000) notes.push('<div class="warn">지금 위치가 공연장에서 3km 넘게 떨어져 있습니다. 대중교통을 함께 이용하는 편이 빠릅니다.</div>');
+    } else {
+      head = `${v.id}에서 가장 가까운 출입문은 <b>${gate.id}</b>입니다`;
+      items = [`위쪽 [내 위치 사용하기]를 누르면 지금 위치에서 가장 빠른 출입문을 알려 드립니다.`];
+    }
+    items.push(`공연 시작 30분 전부터 공연장 앞 인파가 몰립니다. ${hm(start - 60)} 전에 도착하면 여유 있습니다.`);
+  }
+  return { head, items, notes };
+}
+
+function guideHome(e, v) {
+  const end = toMin(e.start) + SHOW_LEN;
+  const notes = [];
+  // 비슷한 시간에 끝나는 다른 공연 관람객도 함께 몰린다
+  const same = eventsOn(e.date).filter((x) => Math.abs(toMin(x.start) - toMin(e.start)) <= 60);
+  const aud = same.reduce((s, x) => s + Number(x.audience), 0);
+  if (same.length > 1) notes.push(`<div class="warn">같은 시간대에 ${same.filter((x) => evKey(x) !== evKey(e)).map((x) => x.venue).join(', ')} 공연도 끝나 약 ${aud.toLocaleString()}명이 함께 나옵니다.</div>`);
+  let head = '', items = [];
+  if (G.mode === 'car') {
+    const w = exitWait(aud);
+    const after30 = Math.max(w.clearMin - 30, 0);
+    head = after30 < w.clearMin * 0.5 ? `<b>30분 쉬었다가</b> 출차하세요` : '바로 출차해도 괜찮습니다';
+    items = [
+      `공연 직후 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나갑니다. 바로 나가면 출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분 걸립니다.`,
+      `${hm(end + 30)} 이후에 나가면 대기가 약 ${Math.round(after30 / 2)}분으로 줄어듭니다. 그동안 공원에서 쉬거나 식사를 하세요.`,
+      '2025년 기록으로는 공연 날 차량의 대부분이 북2문·동2문으로 드나들었습니다. 내비게이션이 허용하면 남2문 쪽 출구가 덜 붐빕니다.',
+      '주차장 안은 사람과 차가 섞입니다. 출차 중에는 보행자를 먼저 살피세요.',
+    ];
+  } else if (G.mode === 'transit') {
+    const plan = homePlan(v, aud);
+    const best = plan.opts[0];
+    head = `<b>${best.s.id}</b>(${best.s.lines})로 가세요 · 총 약 <b>${best.total}분</b>`;
+    items = [
+      `${best.s.id}까지 걸어서 ${best.s.walk}분, 대기 약 ${best.wait}분이 예상됩니다.`,
+      `모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다.`,
+      ...plan.opts.slice(1).map((o) => `다른 길: ${o.s.id}(${o.s.lines}) 걸어서 ${o.s.walk}분 + 대기 약 ${o.wait}분 = 약 ${o.total}분`),
+      '사람이 많은 계단·에스컬레이터 앞에서는 멈추지 말고 안내 요원의 지시에 따르세요.',
+    ];
+  } else {
+    let g;
+    if (G.pos) g = PLACES.gates.map((x) => ({ ...x, t: distM(v, x) + distM(x, G.pos) })).sort((a, b) => a.t - b.t)[0];
+    else g = PLACES.gates.map((x) => ({ ...x, t: distM(v, x) })).sort((a, b) => a.t - b.t)[0];
+    head = `<b>${g.id}</b>으로 나가세요`;
+    items = [
+      `${v.id}에서 ${g.id}까지 걸어서 약 ${walkMin(distM(v, g))}분입니다.${G.pos ? ` 지금 위치 기준으로 가장 빠른 출입문입니다.` : ' [내 위치 사용하기]를 누르면 집 방향에 맞는 출입문을 알려 드립니다.'}`,
+      '공원 안쪽은 밤 10시 이후 출입이 제한됩니다. 밝은 큰길과 광장 쪽 길로 이동하세요.',
+      '공연 직후 15분은 출입문 앞이 가장 붐빕니다. 인파가 줄어든 뒤 이동하면 더 안전합니다.',
+    ];
+  }
+  return { head, items, notes, end };
+}
+
+function renderGuide() {
+  renderGuidePicks();
+  const out = $('#gOut');
+  if (!G.ev || !G.sit) { out.innerHTML = ''; return; }
+  if (!G.mode) { out.innerHTML = '<p class="muted" style="text-align:center">어떻게 이동하시나요? 위에서 하나만 누르세요.</p>'; return; }
+  const e = G.ev, v = venueOf(e);
+  const r = G.sit === 'go' ? guideGo(e, v) : guideHome(e, v);
+  const modeName = { car: '자가용', transit: '대중교통', walk: '도보' }[G.mode];
+  const sub = G.sit === 'go' ? `${e.start} 시작 · ${modeName}로 가는 길` : `${hm((r.end ?? 0))} 무렵 종료 예상 · ${modeName}로 집에 가는 길`;
+  const hh = G.sit === 'go' ? Math.max(parseInt(e.start, 10) - 1, 0) : Math.min(Math.floor((r.end ?? 0) / 60), 23);
+  const wx = wxText(e.date, hh);
+  const adv = wxAdvice(e.date, Math.max(hh - 2, 0), Math.min(hh + 2, 23));
+  out.innerHTML = `<div class="card answer"><div class="muted">${e.venue} · ${e.title}<br>${sub}${wx ? '<br>' + wx : ''}</div><div class="big">${r.head}</div>${r.notes.join('')}${adv}${stepsHtml(r.items)}</div>
+  <p class="note">2025년 올림픽공원 입출차 기록과 공연 관람객 수로 계산한 예상값입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
+}
+
+function initGuide() {
+  const t = todayStr();
+  $('#gDate').value = t;
+  const saved = store.get('olpark_guide') || {};
+  const evs = guideEvents(t);
+  G.ev = evs.find((e) => evKey(e) === saved.ev) || evs.slice().sort((x, y) => y.audience - x.audience)[0] || null;
+  G.mode = saved.mode || null;
+  $('#gChange').addEventListener('click', () => { $('#gPicker').hidden = !$('#gPicker').hidden; });
+  // 지금 시각으로 상황 미리 고르기: 공연 종료 30분 전부터는 귀가
+  const now = new Date().getHours() * 60 + new Date().getMinutes();
+  if (G.ev) G.sit = now >= toMin(G.ev.start) + SHOW_LEN - 30 ? 'home' : 'go';
+  $('#gDate').addEventListener('change', () => { G.ev = null; renderGuide(); });
+  document.querySelectorAll('[data-sit]').forEach((b) => b.addEventListener('click', () => { G.sit = b.dataset.sit; $('#gPicker').hidden = true; saveGuide(); renderGuide(); }));
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { G.mode = b.dataset.mode; saveGuide(); renderGuide(); }));
+  $('#gLoc').addEventListener('click', () => {
+    if (!navigator.geolocation) { $('#gLocMsg').textContent = '이 브라우저에서는 위치 기능을 쓸 수 없습니다.'; return; }
+    $('#gLocMsg').textContent = '위치를 확인하고 있습니다…';
+    navigator.geolocation.getCurrentPosition(
+      (p) => { G.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; $('#gLocMsg').textContent = '내 위치를 반영했습니다.'; renderGuide(); },
+      () => { $('#gLocMsg').textContent = '위치 권한이 허용되지 않았습니다. 위치 없이도 안내는 볼 수 있습니다.'; },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  });
+  renderGuide();
+}
+
+
+// ---------- 기관용 분석 (공연 관람객 흐름 · 날씨 · 출입문) ----------
+function lineChart(xs, series, opt) {
+  const W = 760, Hh = 220, pl = 40, pb = 28, pt = 10;
+  const all = series.flatMap((s) => s.ys); const ymax = Math.max(...all) * 1.1, ymin = Math.min(0, ...all);
+  const X = (x) => pl + ((x - xs[0]) / (xs[xs.length - 1] - xs[0])) * (W - pl - 10);
+  const Y = (y) => pt + (1 - (y - ymin) / (ymax - ymin)) * (Hh - pt - pb);
+  let g = `<svg viewBox="0 0 ${W} ${Hh}" class="svgc" role="img">`;
+  g += `<line x1="${X(0)}" x2="${X(0)}" y1="${pt}" y2="${Hh - pb}" stroke="#1d2533" stroke-dasharray="4 3"/><text x="${X(0) + 4}" y="${pt + 12}" font-size="12">공연 시작</text>`;
+  for (let x = xs[0]; x <= xs[xs.length - 1]; x += 60) g += `<text x="${X(x)}" y="${Hh - 8}" font-size="11" text-anchor="middle" fill="#5d6878">${x === 0 ? '0' : (x > 0 ? '+' : '') + x / 60 + '시간'}</text>`;
+  g += `<line x1="${pl}" x2="${W - 10}" y1="${Y(0)}" y2="${Y(0)}" stroke="#dfe5ee"/>`;
+  series.forEach((s) => { g += `<polyline fill="none" stroke="${s.color}" stroke-width="2.5" points="${xs.map((x, i) => `${X(x)},${Y(s.ys[i])}`).join(' ')}"/>`; });
+  return g + '</svg>' + `<div class="legend">${series.map((s) => `<span class="lv" style="background:${s.color}"></span>${s.name}`).join(' ')}</div>`;
+}
+const fmtOff = (m) => (m < 0 ? `${Math.floor(-m / 60) ? Math.floor(-m / 60) + '시간 ' : ''}${-m % 60 ? (-m % 60) + '분 ' : ''}전` : `${Math.floor(m / 60) ? Math.floor(m / 60) + '시간 ' : ''}${m % 60 ? (m % 60) + '분 ' : ''}후`);
+function renderAnalysis() {
+  const f = MODEL.flow, w = MODEL.weather;
+  let h = `<div class="card"><h3>공연 관람객 흐름 분석 (2025년, 10분 단위)</h3>
+    <p>공연 시작 전후로 평소보다 더 들어오고 나간 차량을 관람객 1천 명당으로 나타냈습니다.</p>
+    ${lineChart(f.offsets, [{ name: '추가 입차', color: '#1f5fbf', ys: f.inPer1000 }, { name: '추가 출차', color: '#ec7f2c', ys: f.outPer1000 }])}
+    <div class="grid3">
+      <div class="kpi"><small>공연 전 추가 입차의 절반</small><b>시작 ${fmtOff(f.in50Min)}</b></div>
+      <div class="kpi"><small>입차가 가장 몰리는 때</small><b>시작 ${fmtOff(f.peakInMin)}</b></div>
+      <div class="kpi"><small>출차가 가장 몰리는 때</small><b>시작 ${fmtOff(f.peakOutMin)}</b></div>
+    </div>
+    <p class="muted">운영 권고: 공연 시작 ${fmtOff(f.in50Min - 60).replace(' 전', '')} 전부터 주차 안내 인력과 임시 주차 구역을 준비하고, 공연 종료 직후 30분은 출구 개방을 늘리세요.</p>
+    <table><thead><tr><th>날짜</th><th>공연</th><th>관람객</th><th>공연 전 추가 입차</th><th>입차 최고</th></tr></thead><tbody>
+    ${f.shows.map((s) => `<tr><td>${s.d} ${s.start}</td><td>${s.title}</td><td>${s.aud.toLocaleString()}</td><td>${s.extraIn.toLocaleString()}대</td><td>시작 ${fmtOff(s.peakIn)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  h += `<div class="card"><h3>날씨 기반 운영 전략</h3>
+    <p>공연이 없는 날 오전 9시~오후 9시, 같은 요일·시간·달 기준 평소 대비 주차 차량 비율입니다(맑은 시간 = 100).</p>
+    <table><thead><tr><th>조건</th><th>주차 차량</th><th>분석 시간</th></tr></thead><tbody>
+    <tr><td>비 1mm 이상</td><td><b>${w.rain}</b></td><td>${w.rain_hours}시간</td></tr>
+    ${w.temp.map((t) => `<tr><td>기온 ${t.bin}</td><td>${t.pct}</td><td>${t.hours}시간</td></tr>`).join('')}
+    ${w.hum.map((t) => `<tr><td>습도 ${t.bin}</td><td>${t.pct}</td><td>${t.hours}시간</td></tr>`).join('')}
+    </tbody></table>
+    ${w.show_rain_days ? `<p>비 온 공연 날(${w.show_rain_days}일)에는 공연 전 추가 입차가 관람객 1천 명당 ${w.show_rain_extraIn_per1000}대로, 맑은 공연 날(${w.show_dry_extraIn_per1000}대)보다 적었습니다. 비 오는 날 관람객이 차보다 대중교통을 더 이용한다는 뜻입니다.</p>` : ''}
+    <div class="safe"><b>비 예보일 전략</b> · 야외 주차 안내 인력 축소 · 역~공연장 동선과 실내 대기 공간에 인력 배치 · 실내 공연·실내 시설 안내 강화</div>
+    <div class="safe"><b>영하·폭염일 전략</b> · 야외 대기줄을 짧게 운영 · 입장 시각 분산 안내</div></div>`;
+  const gi = MODEL.gateIn, go = MODEL.gateOut;
+  h += `<div class="card"><h3>공연 날 출입문 이용 (주차 공간 배치)</h3><table><thead><tr><th>출입문</th><th>들어온 차량</th><th>나간 차량</th></tr></thead><tbody>
+    ${Object.keys(gi).map((k) => `<tr><td>${k}</td><td>${gi[k]}%</td><td>${go[k] ?? '-'}%</td></tr>`).join('')}</tbody></table>
+    <p class="muted">공연 날 차량의 대부분이 북2문·동2문·남2문으로 드나듭니다. 남2문·서2문 쪽 주차로 나눠 안내하면 특정 출구에 몰리는 것을 줄일 수 있습니다.</p></div>`;
+  const v = MODEL.valid;
+  h += `<div class="card"><h3>예측 정확도</h3><p>시간 순서로 앞 75% 공연일로 계수를 만들고, 뒤 25%(${v.test_days}일, ${v.cut} 이후)를 예측해 공연 전후 7시간의 주차 차량 수를 비교했습니다. 평균 오차 ${v.mae_cars}대로, 공연·날씨를 고려하지 않은 평소 평균(${v.naive_mae_cars}대)보다 ${v.improve_pct}% 정확했습니다.</p></div>`;
+  $('#analysis').innerHTML = h;
+}
+
 // ---------- 시작 ----------
 async function init() {
   [MODEL, EVENTS] = await Promise.all([fetch('model.json').then((r) => r.json()), fetch('events.json').then((r) => r.json())]);
@@ -245,17 +460,12 @@ async function init() {
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === b.dataset.tab));
   }));
   const opts = PLACES.venues.map((v) => `<option>${v.id}</option>`).join('');
-  $('#dest').innerHTML = opts; $('#hVenue').innerHTML = opts; $('#eVenue').innerHTML = opts;
+  $('#eVenue').innerHTML = opts;
   const t = todayStr();
   const next = EVENTS.find((e) => e.date >= t);
-  $('#fdate').value = next ? next.date : t;
+  $('#fdate').value = t;
   $('#fdate').addEventListener('change', renderForecast);
   renderForecast();
-  $('#btnLoc').addEventListener('click', locate);
-  $('#easyMode').addEventListener('change', renderHere);
-  $('#dest').addEventListener('change', renderHere);
-  $('#btnHome').addEventListener('click', renderHome);
-  if (next) { const sh = parseInt(next.start, 10); $('#hEnd').value = `${pad((sh + 2) % 24)}:30`; $('#hAud').value = next.audience; }
   $('#chatForm').addEventListener('submit', (e) => { e.preventDefault(); const q = $('#chatIn').value.trim(); if (q) { $('#chatIn').value = ''; ask(q); } });
   document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => ask(c.textContent)));
   $('#aFrom').value = t;
@@ -271,5 +481,8 @@ async function init() {
   });
   renderAdmin();
   renderTopDays();
+  initGuide();
+  renderAnalysis();
+  loadForecast().then(() => { renderForecast(); renderGuide(); renderAdmin(); });
 }
 init();

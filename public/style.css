@@ -57,3 +57,33 @@ th{color:var(--mute);font-weight:600}
 .foot{color:var(--mute);font-size:.8rem;padding:20px 16px 40px}
 @media (max-width:600px){.grid4{grid-template-columns:1fr 1fr}html{font-size:16px}.chart{height:170px}}
 @media print{.top,.foot,#admin .card:not(.rep){display:none}.panel{display:none}#admin{display:block}}
+.bar.now{background:repeating-linear-gradient(0deg,transparent 0 6px,#eef1f5 6px 8px)}
+.bar span.nowl{color:var(--blue);font-weight:800}
+hr.sep{border:0;border-top:1px solid var(--line);margin:12px 0}
+.steps{display:flex;gap:6px;list-style:none;padding:0;margin:0 0 12px;counter-reset:st}
+.steps li{flex:1;text-align:center;padding:8px 4px;background:#eef1f5;color:var(--mute);font-weight:600;font-size:.92rem;counter-increment:st}
+.steps li::before{content:counter(st) ". "}
+.steps li.on{background:var(--blue-l);color:var(--blue)}
+.pick{display:grid;gap:8px}
+.pick.three{grid-template-columns:repeat(3,1fr)}
+.pbtn{font:inherit;text-align:left;border:1px solid var(--line);background:#fff;padding:12px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.pbtn small{color:var(--mute);font-size:.85rem}
+.pbtn.on{border:2px solid var(--blue);background:var(--blue-l)}
+.pbtn.on b{color:var(--blue)}
+.answer .big{font-size:1.6rem}
+.answer .step{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.answer .step:last-child{border-bottom:0}
+.answer .num{flex:none;width:28px;height:28px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.warn{border-left:0;background:#fdf1ef;padding:10px 12px;margin:8px 0}
+.safe{background:#eef8f2;padding:10px 12px;margin:8px 0}
+.pick.two{grid-template-columns:1fr 1fr}
+.ctx{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ctx .t1{font-size:1.15rem;font-weight:800}
+.btn.small{padding:6px 12px;font-size:.9rem}
+.modes{margin-bottom:14px}
+.modes .pbtn{align-items:center;padding:16px 8px;font-size:1.1rem}
+.svgc{width:100%;height:auto;margin:6px 0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.kpi{border:1px solid var(--line);padding:10px}.kpi small{display:block;color:var(--mute)}.kpi b{font-size:1.15rem}
+@media (max-width:600px){.grid3{grid-template-columns:1fr}}
+.grid4 input,.grid4 select{width:100%;min-width:0}
