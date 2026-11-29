@@ -90,3 +90,10 @@ body.ops{padding-bottom:24px}
 .pmap .ven circle{stroke:#fff;stroke-width:2}.pmap .ven circle.mov{stroke:#1b2230;stroke-width:3;stroke-dasharray:6 4}
 .map-lg{display:flex;flex-wrap:wrap;gap:12px;font-size:.82rem;color:var(--mute);padding:6px 8px}.map-lg i{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:-1px}
 .board input.cap{width:80px;font:inherit;font-size:.85rem;padding:2px 4px;border:1px solid var(--line);margin:2px 4px}
+
+.map-kind{display:flex;gap:6px;margin:4px 0}.map-kind .btn.on{background:var(--blue-l);border-color:var(--blue);color:var(--blue);font-weight:700}
+#lmap{height:520px;width:100%}
+.ltip{font-family:Pretendard,system-ui,sans-serif;font-size:12px;line-height:1.35;padding:3px 6px;border-radius:0;border:1px solid #b8c2cf;box-shadow:none}
+.lgate{display:inline-block;white-space:nowrap;background:#fff;border:1px solid #b8c2cf;padding:1px 5px;font:600 11px Pretendard,system-ui,sans-serif;color:#5d6878;transform:translate(-50%,-50%)}
+.lgate.main{border:2px solid #1f5fbf;color:#1f5fbf}.lgate b{display:block;color:#c9473b;font-size:11px}
+@media (max-width:600px){#lmap{height:420px}}
