@@ -185,3 +185,9 @@ table.slots tr.me td{background:var(--blue-l);color:var(--blue);font-weight:700}
 .share{width:100%;margin:12px 0 6px;min-height:48px;border:1px solid var(--blue-b);background:var(--blue-l);color:var(--blue);font-weight:700;cursor:pointer}
 .links.call a{color:var(--ink)}
 .links+.note{margin-top:8px}
+.train{margin:10px 0 4px;border:1px solid var(--line);padding:10px 12px;background:#fafbfd}
+.train-t{font-weight:700;font-size:.95rem}.train-t small{color:var(--mute);font-weight:400;margin-left:4px}
+.tr{padding:7px 0;border-top:1px solid var(--line);font-size:.92rem}.tr:first-of-type{border-top:0}
+.tr b{display:block;font-size:.88rem;color:var(--blue-d)}
+.tr small{display:block;color:var(--l1);font-weight:600}
+.tr em{font-style:normal;color:var(--l4);font-weight:700}

@@ -507,7 +507,7 @@ function guideHome(e, v) {
     head = `<b>${best.s.id}</b>으로 가세요 · 총 약 <b>${best.total}분</b>`;
     if (crowd) notes.push(`<div class="safe">공연이 끝나면 지하철 이용객 약 ${Math.round(plan.subwayPeople).toLocaleString()}명이 한꺼번에 움직입니다. 이 안내를 받는 분들을 세 역으로 나눠 안내하고 있습니다. 안내받은 역으로 가면 모두 덜 기다립니다.</div>`);
     items = [
-      `${best.s.id}(${best.s.lines})까지 걸어서 ${best.s.walk}분, ${wt(best.wait)}이 예상됩니다.${navBtns(best.s.id, `${best.s.id} 걸어서 길찾기`)}`,
+      `${best.s.id}(${best.s.lines})까지 걸어서 ${best.s.walk}분, ${wt(best.wait)}이 예상됩니다.${e.date === todayStr() ? `<div id="gTrain" class="train" data-st="${best.s.id}" data-walk="${best.s.walk}"></div>` : ''}${navBtns(best.s.id, `${best.s.id} 걸어서 길찾기`)}`,
       ...(crowd && plan.naiveWait - best.wait >= 5 ? [`모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다.`] : []),
       ...plan.opts.filter((o) => o !== best).map((o) => `다른 길: ${o.s.id}(${o.s.lines}) 걸어서 ${o.s.walk}분 + ${wt(o.wait)} = 약 ${o.total}분`),
       '사람이 많은 계단·에스컬레이터 앞에서는 멈추지 말고 안내 요원의 지시를 따르세요.',
@@ -527,6 +527,34 @@ function guideHome(e, v) {
   if (end >= 21 * 60) items.push(I.hours || '');
   items.push(I.lost || '');
   return { head, items: items.filter(Boolean), notes, end, official: E.official };
+}
+
+// 지하철 실시간 도착(서울시 열린데이터광장) — 오늘 귀가 안내에서만
+async function loadTrains() {
+  const box = $('#gTrain'); if (!box) return;
+  const st = box.dataset.st, walk = Number(box.dataset.walk) || 0;
+  box.innerHTML = '<span class="stat">실시간 열차 도착 정보를 불러오는 중…</span>';
+  try {
+    const r = await fetch(`/api/subway?st=${encodeURIComponent(st)}`);
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    if (!d.list || !d.list.length) throw new Error();
+    const now = Date.now();
+    const eta = (t) => (t.sec > 0 ? t.sec - Math.max(0, (now - Date.parse(t.at.replace(' ', 'T') + '+09:00')) / 1000) : null);
+    const groups = {};
+    for (const t of d.list) { const k = `${t.line} ${((t.dir.split(' - ')[1] || t.dir).replace(/\s*\(급행\)/, '').replace(/방면$/, ' 방면'))}`; (groups[k] = groups[k] || []).push(t); }
+    const fmt = (t) => { const s = eta(t); return s !== null ? (s < 60 ? '곧 도착' : `${Math.round(s / 60)}분 후`) : t.msg.replace(/\s*\(.*\)$/, ''); };
+    let html = `<div class="train-t">${st} 실시간 열차 <small>${d.list[0].at.slice(11, 16)} 기준</small></div>`;
+    for (const [k, ts] of Object.entries(groups)) {
+      ts.sort((x, y) => (eta(x) ?? 9e9) - (eta(y) ?? 9e9));
+      const can = ts.find((t) => eta(t) !== null && eta(t) > walk * 60);
+      html += `<div class="tr"><b>${k}</b><span>${ts.slice(0, 2).map((t) => fmt(t) + (t.express ? '(급행)' : '') + (t.last ? ' <em>막차</em>' : '')).join(' · ')}</span>${can ? `<small>지금 걸어가면(${walk}분) ${Math.round(eta(can) / 60)}분 후 열차를 탈 수 있습니다</small>` : ''}</div>`;
+    }
+    if (d.list.some((t) => t.last)) html += '<div class="warn">막차가 곧 도착합니다. 서둘러 이동하거나 다른 교통편을 준비하세요.</div>';
+    box.innerHTML = html;
+  } catch {
+    box.innerHTML = '';
+  }
 }
 
 function shareGuide(e, v, r, sub) {
@@ -558,6 +586,7 @@ function renderGuide() {
   out.innerHTML = `<div class="card answer"><div class="ans-head"><div class="ans-sub">${sub}</div><div class="big">${r.head}</div>${wx ? `<div class="ans-wx">${wx}</div>` : ''}</div><div class="ans-body">${r.notes.join('')}${adv}${stepsHtml(r.items)}<button id="gShare" class="share">같이 온 사람에게 보내기</button></div></div>
   <p class="note">공공데이터 통계와 기관 실시간 정보로 계산한 안내입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
   const sb = $('#gShare'); if (sb) sb.addEventListener('click', () => shareGuide(e, v, r, sub));
+  loadTrains();
   out.querySelectorAll('[data-park]').forEach((b) => b.addEventListener('click', () => saveCar(b.dataset.park, e)));
 }
 
