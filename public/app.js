@@ -221,6 +221,24 @@ function contextText() {
   const venues = PL ? PL.places.map((p) => `${p.id}: 가까운 주차장 ${p.lot}${p.lotCars ? ` ${p.lotCars}대` : ''}, 출입문 ${p.gates.join('/')}`).join('\n') : '';
   return `${live}공식 안내: 요금 ${I.fee}\n휠체어: ${I.wheelchair}\n이용시간: ${I.hours}\n지하철: ${I.subway}\n분실물: ${I.lost}\n화장실: ${I.toilet}\n시설별 주차장:\n${venues}\n오늘: ${t}\n다가오는 공연과 예보:\n${lines.join('\n') || '등록된 공연 없음'}\n지하철: 올림픽공원역(5·9호선), 한성백제역(9호선), 몽촌토성역(8호선)\n주차요금: 소형 10분당 600원(일 최대 20,000원), 10분 이내 출차 무료\n공원 출입: 도보 05:00~22:00, 차량 06:00~22:00`;
 }
+// 위급한 질문은 AI를 거치지 않고 곧바로 전화 버튼과 행동요령을 보여 준다(답을 기다리는 시간이 없게).
+const EMERG = /다쳤|다친|쓰러|숨(이|을)?\s*(안|못)|호흡|압사|깔렸|깔려|밀려|밀린다|넘어졌|피가|피 나|불이|불났|화재|연기|싸움|폭행|흉기|칼|미아|아이(를|가)?\s*(잃|없어|안 보)|애(를|가)?\s*(잃|없어)|응급|구급|살려|위험해|help|emergency|sos/i;
+function emergencyAnswer(q) {
+  const crowd = /압사|깔|밀려|밀린다|넘어졌|숨/.test(q);
+  const child = /미아|아이|애/.test(q);
+  return `<b>지금 위급하면 바로 전화하세요.</b><div class="links call em"><a href="tel:119">119<small>다쳤을 때·응급·화재</small></a><a href="tel:112">112<small>위험·범죄·미아</small></a></div>` +
+    (child ? '아이를 잃어버렸다면 112에 신고하고 가까운 안내센터에도 알리세요: 만남의광장 <a href="tel:0221803566">02-2180-3566</a>, 평화의광장 <a href="tel:0221803564">02-2180-3564</a>.<br>' : '') +
+    (crowd ? '사람에게 밀릴 때는 버티지 말고 밀리는 방향으로 몸을 맡기고, 두 손을 가슴 앞에 모아 숨 쉴 공간을 만드세요. 넘어지면 두 팔로 머리를 감싸고 몸을 웅크리세요.<br>' : '') +
+    '<small>행정안전부 「다중운집 인파사고 대비 국민행동요령」</small>';
+}
+// AI 상담원은 올림픽공원 안(공원 중심에서 2km 이내)에 있을 때만 쓴다 — 남용·비용 방지. 휴대폰 1대당 하루 20건.
+const PARK_C = { lat: 37.5207, lng: 127.1215 };
+function aiAllowed() {
+  if (!G.pos || distM(G.pos, PARK_C) > 2000) return false;
+  const k = 'olpark_ai_' + todayStr(); let n = 0; try { n = +localStorage.getItem(k) || 0; } catch {}
+  return n < 20;
+}
+function aiCount() { const k = 'olpark_ai_' + todayStr(); try { localStorage.setItem(k, (+localStorage.getItem(k) || 0) + 1); } catch {} }
 async function ask(q) {
   const log = $('#chatLog');
   log.insertAdjacentHTML('beforeend', `<div class="msg me"></div>`);
@@ -228,8 +246,11 @@ async function ask(q) {
   log.insertAdjacentHTML('beforeend', `<div class="msg bot">답을 찾고 있습니다…</div>`);
   const out = log.lastElementChild;
   log.scrollTop = log.scrollHeight;
+  if (EMERG.test(q)) { out.innerHTML = emergencyAnswer(q); log.scrollTop = log.scrollHeight; return; }
+  if (!aiAllowed()) { out.textContent = localAnswer(q); log.scrollTop = log.scrollHeight; return; }
   try {
-    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, context: contextText() }) });
+    aiCount();
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, context: contextText(), pos: G.pos }) });
     if (!r.ok) throw new Error();
     const j = await r.json();
     out.textContent = j.answer;
@@ -547,6 +568,14 @@ function lotAdvice(v, ratioAt) {
   return out;
 }
 
+// 오늘 공연인데 권장 도착 시각이 지났으면 지난 시각 대신 지금 할 일을 알려 준다
+function arriveTip(e, start, normal) {
+  if (e.date !== todayStr()) return normal;
+  const n = nowMin();
+  if (n < start - 60) return normal;
+  if (n < start) return '<b>공연 시작이 가까워 지금 역과 입구가 가장 붐빕니다.</b> 서두르지 말고 오른쪽으로 걸으며, 안내 요원의 지시를 따르세요.';
+  return '공연이 이미 시작했습니다. 늦게 입장할 때는 공연장 안내 요원의 안내를 따르세요.';
+}
 function guideGo(e, v) {
   const I = PL ? PL.info : {};
   const start = toMin(e.start);
@@ -585,7 +614,7 @@ function guideGo(e, v) {
     const bus = I.busByGate && gate ? I.busByGate[gate] : null;
     items = [
       `${s0.id} <b>${({ '올림픽공원역': '3번', '한성백제역': '2번', '몽촌토성역': '1번' })[s0.id]} 출구</b>로 나와 ${v.id}까지 걸어서 약 ${s0.w}분입니다.`,
-      ...(e.place ? [] : [`공연 시작 직전에는 역과 입구가 가장 붐빕니다. <b>${hm(start - 60)} 전</b>에 도착하면 여유 있게 입장할 수 있습니다.`]),
+      ...(e.place ? [] : [arriveTip(e, start, `공연 시작 직전에는 역과 입구가 가장 붐빕니다. <b>${hm(start - 60)} 전</b>에 도착하면 여유 있게 입장할 수 있습니다.`)]),
       ...(bus ? [`버스는 ${gate} 정류장: ${bus}`] : []),
       `다른 역: ${st.slice(1).map((s) => `${s.id}(${s.lines}) 걸어서 ${s.w}분`).join(', ')}`,
     ];
@@ -606,8 +635,12 @@ function guideGo(e, v) {
       items = [`${g.id}에서 ${v.id}까지 걸어서 약 ${walkMin(g.d)}분입니다. 아래 [내 위치 사용하기]를 누르면 지금 위치에서 가장 빠른 출입문을 알려 드립니다.`];
     }
     items[0] += navBtns(`올림픽공원 ${v.id}`, `${v.id} 걸어서 길찾기`);
-    if (!e.place) items.push(`공연 시작 30분 전부터 공연장 앞이 붐빕니다. ${hm(start - 60)} 전에 도착하면 여유 있습니다.`);
+    if (!e.place) items.push(arriveTip(e, start, `공연 시작 30분 전부터 공연장 앞이 붐빕니다. ${hm(start - 60)} 전에 도착하면 여유 있습니다.`));
     if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
+  }
+  if (!e.place) {
+    const audGo = eventsOn(e.date).filter((x) => Math.abs(toMin(x.start) - start) <= 60).reduce((a, x) => a + Number(x.audience || 0), 0);
+    if (audGo >= BIG_CROWD || (e.date === todayStr() && crowdNow() >= 3)) notes.unshift(safetyBox('go'));
   }
   return { head, items, notes };
 }
@@ -650,12 +683,31 @@ function saveCar(lot, e) {
   }, () => {}, { enableHighAccuracy: true, timeout: 8000 });
 }
 
+// ---------- 안전 최우선 안내 (설계 기준: docs/SAFETY_DESIGN.md) ----------
+// 근거: 행정안전부 「다중운집 인파사고 대비 국민행동요령」. 대규모 퇴장(같은 시간대 1만 명 이상)이거나
+// 공원 안 실시간 인파가 '붐빔' 단계면, 안내의 맨 위에 안전 수칙을 먼저 보여 주고 출발 시각까지 나눠 배정한다.
+const BIG_CROWD = 10000;
+function crowdNow() { const P = PEOPLE; return P && P.level && P.time && P.time.slice(0, 10) === todayStr() ? (PCLS[P.level] || 0) : 0; }
+function safetyBox(kind) {
+  const walk = '<li>오른쪽으로 걷고, 갑자기 멈추거나 방향을 바꾸지 마세요.</li><li>좁은 길·계단·비탈길은 특히 조심하세요.</li><li>걸음이 느려지거나 다른 사람과 몸이 닿으면 바로 그 자리를 벗어나세요.</li><li>위험하다고 느끼면 바로 <a href="tel:112">112</a>·<a href="tel:119">119</a>에 신고하세요.</li>';
+  const before = '<li>입장 전에 출입구와 빠져나갈 길(대피로)을 미리 확인하세요.</li>';
+  return `<div class="safety"><b>안전이 먼저입니다</b><ul>${kind === 'go' ? before : ''}${walk}</ul>
+  <details><summary>사람에게 밀려 움직일 수 없을 때</summary><ul><li>버티지 말고 밀리는 방향으로 몸을 맡기세요.</li><li>두 손을 가슴 앞에 모아 숨 쉴 공간을 만드세요.</li><li>아이는 안거나 목마를 태우세요.</li><li>떨어진 물건은 줍지 마세요.</li><li>넘어지면 두 팔로 머리를 감싸고 몸을 공처럼 웅크리세요.</li></ul></details>
+  <small>행정안전부 「다중운집 인파사고 대비 국민행동요령」</small></div>`;
+}
+// 걸어서 나가는 사람도 출발 시각을 나눈다(차량 분산과 다른 번호를 써서 역 배정과 겹치지 않게)
+function walkWave(end, n) {
+  const u = (myLuck() * 7.31) % 1, k = Math.min(n - 1, Math.floor(u * n));
+  const nowM = nowMin();
+  return { k, n, at: end + k * 10, past: false, nowM };
+}
 function guideHome(e, v) {
   const I = PL ? PL.info : {};
   const E = endOf(e), end = E.min;
   const notes = [];
   const same = e.place ? [] : eventsOn(e.date).filter((x) => Math.abs(toMin(x.start) - toMin(e.start)) <= 60);
   const aud = same.reduce((s, x) => s + Number(x.audience || 0), 0);
+  const big = !e.place && (aud >= BIG_CROWD || (e.date === todayStr() && crowdNow() >= 3));
   if (same.length > 1) notes.push(`<div class="warn">같은 시간대에 ${same.filter((x) => evKey(x) !== evKey(e)).map((x) => (placeOf(x.venue) || {}).id || x.venue).join(', ')} 공연도 끝나 약 ${aud.toLocaleString()}명이 함께 나옵니다.</div>`);
   let head = '', items = [];
   if (G.mode === 'car') {
@@ -707,7 +759,13 @@ function guideHome(e, v) {
     const idx = crowd ? pickByShare(plan.opts, plan.opts.map((o) => Math.max(o.people, 0))) : 0;
     const best = plan.opts[idx];
     head = `<b>${best.s.id}</b>으로 가세요 · 총 약 <b>${best.total}분</b>`;
-    if (crowd) notes.push(`<div class="safe">공연이 끝나면 지하철 이용객 약 ${Math.round(plan.subwayPeople).toLocaleString()}명이 한꺼번에 움직입니다. 이 안내를 받는 분들을 세 역으로 나눠 안내하고 있습니다. 안내받은 역으로 가면 모두 덜 기다립니다.</div>`);
+    if (big) {
+      const w = walkWave(end, 3);
+      const isToday = e.date === todayStr(), at = isToday ? Math.max(w.at, nowMin()) : w.at;
+      head = `<b>${hm(at)}</b>에 출발해 <b>${best.s.id}</b>으로 가세요`;
+      notes.push(`<div class="safe">공연이 끝나면 지하철 이용객 약 ${Math.round(plan.subwayPeople).toLocaleString()}명이 움직입니다. 한꺼번에 나가면 역 계단과 출입구가 위험할 만큼 붐빕니다. 이 안내를 받는 분들을 <b>출발 시각(종료 직후·10분 뒤·20분 뒤)</b>과 <b>역</b>으로 나눠 안내합니다. 당신의 출발 시각은 <b>${hm(at)}</b>입니다. 그때까지 자리나 넓은 곳에서 기다려 주세요.</div>`);
+    }
+    if (crowd && !big) notes.push(`<div class="safe">공연이 끝나면 지하철 이용객 약 ${Math.round(plan.subwayPeople).toLocaleString()}명이 한꺼번에 움직입니다. 이 안내를 받는 분들을 세 역으로 나눠 안내하고 있습니다. 안내받은 역으로 가면 모두 덜 기다립니다.</div>`);
     items = [
       `${best.s.id}(${best.s.lines})까지 걸어서 ${best.s.walk}분, ${wt(best.wait)}이 예상됩니다.${e.date === todayStr() ? `<div id="gTrain" class="train" data-st="${best.s.id}" data-walk="${best.s.walk}"></div>` : ''}${navBtns(best.s.id, `${best.s.id} 걸어서 길찾기`)}`,
       ...(crowd && plan.naiveWait - best.wait >= 5 ? [`모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다.`] : []),
@@ -720,11 +778,18 @@ function guideHome(e, v) {
     if (G.pos) g = PLACES.gates.map((x) => ({ ...x, t: distM(v, x) + distM(x, G.pos) })).sort((a, b) => a.t - b.t)[0];
     else g = PLACES.gates.map((x) => ({ ...x, t: distM(v, x) })).sort((a, b) => a.t - b.t)[0];
     head = `<b>${g.id}</b>으로 나가세요`;
+    if (big) {
+      const w = walkWave(end, 3);
+      const at = e.date === todayStr() ? Math.max(w.at, nowMin()) : w.at;
+      head = `<b>${hm(at)}</b>에 <b>${g.id}</b>으로 나가세요`;
+      notes.push(`<div class="safe">공연 직후 출입문 앞이 가장 붐빕니다. 출발 시각을 나눠 안내하고 있으니 <b>${hm(at)}</b>까지 넓은 곳에서 기다렸다가 이동하세요.</div>`);
+    }
     items = [
       `${v.id}에서 ${g.id}까지 걸어서 약 ${walkMin(distM(v, g))}분입니다.${G.pos ? ' 지금 위치 기준으로 가장 빠른 출입문입니다.' : ' [내 위치 사용하기]를 누르면 집 방향에 맞는 출입문을 알려 드립니다.'}`,
-      ...(e.place ? [] : ['공연 직후 15분은 출입문 앞이 가장 붐빕니다. 인파가 줄어든 뒤 이동하면 더 안전합니다.']),
+      ...(e.place || big ? [] : ['공연 직후 15분은 출입문 앞이 가장 붐빕니다. 인파가 줄어든 뒤 이동하면 더 안전합니다.']),
     ];
   }
+  if (big) notes.unshift(safetyBox('home'));
   if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
   if (end >= 21 * 60) items.push(I.hours || '');
   items.push(I.lost || '');
@@ -935,8 +1000,9 @@ async function init() {
   const getJ = async (u) => { try { const r = await fetch(u, { signal: AbortSignal.timeout(6000) }); return r.ok ? await r.json() : null; } catch { return null; } };
   [LIVE, PEOPLE] = await Promise.all([getJ('/api/live'), getJ('/api/people')]);
   pkSample();
+  if (window.renderIntl) window.renderIntl();
   // 화면을 열어 두면 2분마다 실시간 주차대수를 다시 받아 빈자리·만차 예상을 고친다
-  setInterval(async () => { const L = await getJ('/api/live'); if (L) { LIVE = L; pkSample(); $('#gLive').innerHTML = liveText(); } }, 2 * 60 * 1000);
+  setInterval(async () => { const L = await getJ('/api/live'); if (L) { LIVE = L; pkSample(); $('#gLive').innerHTML = liveText(); if (window.renderIntl) window.renderIntl(); } }, 2 * 60 * 1000);
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === b.dataset.tab));

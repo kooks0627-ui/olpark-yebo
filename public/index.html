@@ -12,8 +12,10 @@
 <body>
 <header class="appbar">
   <div class="brand"><span class="logo" aria-hidden="true"></span>올팍 예보</div>
+  <div id="langSel" class="langsel" aria-label="Language"></div>
   <div id="clock" class="clock"></div>
 </header>
+<section id="intl" class="wrap intl"></section>
 <nav class="tabbar" role="tablist">
   <button class="tab on" data-tab="guide"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>길안내</span></button>
   <button class="tab" data-tab="forecast"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>날짜별 예보</span></button>
@@ -143,5 +145,6 @@
   활용 공공데이터: 한국체육산업개발(주) 올림픽공원 2025 입출차정보·차량입출차·공연·날씨 연계 데이터·주차장 혼잡도·실시간 주차현황, 서울시 실시간 도시데이터(인구)·지하철 실시간 도착정보 · 날씨: 기상 재분석·예보 자료
 </footer>
 <script src="app.js"></script>
+<script src="intl.js"></script>
 </body>
 </html>

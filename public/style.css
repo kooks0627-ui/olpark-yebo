@@ -203,3 +203,20 @@ table.slots tr.me td{background:var(--blue-l);color:var(--blue);font-weight:700}
 
 .warn-t{color:#b3261e;font-weight:700;min-height:0;margin:4px 0}.warn-t:empty{display:none}
 .vgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 10px}.vgrid>div{background:#f5f7fa;padding:10px}
+
+.langsel{display:flex;gap:2px;margin-left:auto;margin-right:8px}
+.langsel select{border:1px solid #bcd2f3;background:#e8f0fc;color:#1f5fbf;font-weight:700;padding:3px 4px;font-size:.8rem;max-width:84px}
+#intl{display:none}
+body.intl-on #intl{display:block}
+body.intl-on .tabbar,body.intl-on main.wrap,body.intl-on footer.foot{display:none}
+.i-title{margin:0 0 4px;font-size:1.25rem}
+#intl h3{margin:14px 0 6px;font-size:1rem}
+#intl .i-pick{display:grid;gap:6px;margin-bottom:12px}
+
+.safety{border:2px solid #c0392b;background:#fff6f5;padding:10px 12px;margin-bottom:10px;line-height:1.55}
+.safety>b{color:#c0392b;font-size:1.05rem}
+.safety ul{margin:6px 0;padding-left:18px}.safety li{margin:2px 0}
+.safety details{margin-top:4px}.safety summary{cursor:pointer;font-weight:700;color:#8a2a20}
+.safety small{color:var(--mute)}
+.links.call.em{margin:6px 0}
+.langsel+.clock{margin-left:0}
