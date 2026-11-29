@@ -1,7 +1,7 @@
 /* 올팍 안전 365 — 모바일 앱 화면 기준 디자인
-   원칙: 플랫·차분한 블루, 선택은 연한 파랑 바탕 + 진한 파란 글자, 사각형 상자, 큰 글씨, 내용이 먼저 보이게 */
+   원칙: 플랫·노란색 계열, 선택은 연한 노랑 바탕 + 진한 황갈색 글자, 사각형 상자, 큰 글씨, 내용이 먼저 보이게 */
 :root{
-  --blue:#1f5fbf;--blue-d:#174a96;--blue-l:#e8f0fc;--blue-b:#c8d8f3;
+  --blue:#9a6700;--blue-d:#7a5100;--blue-l:#fff3c4;--blue-b:#ecd27a;
   --ink:#1b2230;--mute:#5d6878;--line:#e3e8ef;--bg:#f2f4f7;--card:#fff;
   --l1:#2f9e6e;--l2:#d9a92e;--l3:#e57a2a;--l4:#d6453d;
   --bar-h:64px;--safe-b:env(safe-area-inset-bottom,0px);
@@ -16,7 +16,7 @@ button{font:inherit;color:inherit}
 .appbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--line);
   display:flex;align-items:center;gap:10px;padding:12px 16px;max-width:520px;margin:0 auto}
 .brand{font-weight:800;font-size:1.25rem;display:flex;align-items:center;gap:8px;letter-spacing:-.01em}
-.logo{width:20px;height:20px;border-radius:50%;background:conic-gradient(var(--l1) 0 25%,var(--l2) 0 50%,var(--l3) 0 75%,var(--blue) 0)}
+.logo{width:20px;height:20px;border-radius:50%;background:conic-gradient(var(--l1) 0 25%,var(--l2) 0 50%,var(--l3) 0 75%,#f5c400 0)}
 .clock{margin-left:auto;color:var(--mute);font-size:.9rem;white-space:nowrap}
 .clock b{color:var(--ink);font-size:1.05rem;margin-left:2px}
 .wrap{max-width:520px;margin:0 auto;padding:0 14px}
@@ -255,7 +255,7 @@ table.lots td small{display:block;color:var(--mute);font-size:.78rem}
 
 .lv-where{font-size:.85rem;color:var(--mute);margin:2px 0 6px}
 .lv-sub{font-size:.85rem;color:var(--mute);margin-top:4px}
-.lv-re{margin-left:6px;font:inherit;font-size:.85rem;padding:4px 10px;border:1px solid var(--line,#cfd8e3);background:#eef4fb;color:#1d4f91;border-radius:6px;cursor:pointer}
+.lv-re{margin-left:6px;font:inherit;font-size:.85rem;padding:4px 10px;border:1px solid var(--line,#cfd8e3);background:#fff3c4;color:#7a5100;border-radius:6px;cursor:pointer}
 .lv-re:disabled{opacity:.6}
 .sp-ol{margin:6px 0 4px 1.2em;padding:0}.sp-ol li{margin:2px 0}
 .lotlist{list-style:none;margin:6px 0 4px;padding:0;border-top:1px solid var(--line)}

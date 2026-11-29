@@ -997,7 +997,7 @@ function renderAnalysis() {
   const f = MODEL.flow, w = MODEL.weather;
   let h = `<div class="card"><h3>공연 관람객 흐름 분석 (2025년, 10분 단위)</h3>
     <p>공연 시작 전후로 평소보다 더 들어오고 나간 차량을 관람객 1천 명당으로 나타냈습니다.</p>
-    ${lineChart(f.offsets, [{ name: '추가 입차', color: '#1f5fbf', ys: f.inPer1000 }, { name: '추가 출차', color: '#ec7f2c', ys: f.outPer1000 }])}
+    ${lineChart(f.offsets, [{ name: '추가 입차', color: '#9a6700', ys: f.inPer1000 }, { name: '추가 출차', color: '#ec7f2c', ys: f.outPer1000 }])}
     <div class="grid3">
       <div class="kpi"><small>공연 전 추가 입차의 절반</small><b>시작 ${fmtOff(f.in50Min)}</b></div>
       <div class="kpi"><small>입차가 가장 몰리는 때</small><b>시작 ${fmtOff(f.peakInMin)}</b></div>
@@ -1069,9 +1069,9 @@ function verifyChart(v) {
   for (let h = h0; h <= h1; h += 2) g += `<text x="${X(h * 60)}" y="${H - 8}" font-size="11" text-anchor="middle" fill="#5d6878">${h}시</text>`;
   g += `<line x1="${pl}" x2="${W - 10}" y1="${Y(v.cap * 0.9)}" y2="${Y(v.cap * 0.9)}" stroke="#c0392b" stroke-dasharray="4 3"/><text x="${pl + 4}" y="${Y(v.cap * 0.9) - 4}" font-size="11" fill="#c0392b">만차 기준(90%)</text>`;
   const line = (arr, color, w, dash) => `<polyline fill="none" stroke="${color}" stroke-width="${w}" ${dash ? 'stroke-dasharray="5 4"' : ''} points="${arr.slice(h0, h1 + 1).map((y, i) => `${X((h0 + i) * 60)},${Y(y)}`).join(' ')}"/>`;
-  g += line(v.base, '#9aa5b4', 2, true) + line(v.occ, '#1f5fbf', 2.5);
+  g += line(v.base, '#9aa5b4', 2, true) + line(v.occ, '#9a6700', 2.5);
   g += v.rows.map((r) => `<circle cx="${X(toMin(r.t))}" cy="${Y(r.n)}" r="3" fill="#ec7f2c"/>`).join('');
-  return g + '</svg><div class="legend"><span class="lv" style="background:#1f5fbf"></span>올팍 안전 365 <span class="lv" style="background:#9aa5b4"></span>평소 평균(공연·날씨 미반영) <span class="lv" style="background:#ec7f2c"></span>실측(10분마다)</div>';
+  return g + '</svg><div class="legend"><span class="lv" style="background:#9a6700"></span>올팍 안전 365 <span class="lv" style="background:#9aa5b4"></span>평소 평균(공연·날씨 미반영) <span class="lv" style="background:#ec7f2c"></span>실측(10분마다)</div>';
 }
 function renderVerify() {
   const box = $('#verify'); if (!box) return;
