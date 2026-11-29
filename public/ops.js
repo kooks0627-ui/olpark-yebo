@@ -225,7 +225,7 @@ function overviewHtml(J) {
   const evs = eventsOn(date);
   if (!evs.length) return `<div class="card ov"><h3>한눈에 보는 현황</h3><p class="muted">이 날 등록된 공연이 없습니다.</p></div>`;
   const share = (MODEL && MODEL.subwayShare) || 0.686;
-  // 1) 오늘의 고비: 종료 시각이 30분 안에 몰리는 묶음
+  // 1) 관객이 몰려 나오는 시간: 종료 시각이 30분 안에 몰리는 묶음
   const crunch = groupsOn(date).map((g) => {
     const lv = g.aud >= BIG ? 3 : g.aud >= 3000 ? 2 : 1;
     const ns = nearSt(g.list[0].v), st = Math.round(g.aud * share * 0.85);
@@ -233,7 +233,7 @@ function overviewHtml(J) {
     return { g, lv, ns, st, past };
   });
   const next = crunch.filter((c) => !c.past).sort((a, b) => b.lv - a.lv || a.g.end - b.g.end)[0];
-  const head = next ? `${next.lv >= 3 ? '가장 주의할 때' : '다음 퇴장'}: <b>${hm(next.g.end)}</b> ${next.g.list.map((e) => e.v.id).join(' · ')} ${next.g.list.length > 1 ? '동시 퇴장' : '퇴장'} — 약 <b>${fmt(next.g.aud)}명</b>이 한꺼번에 나옵니다${next.lv >= 3 ? ` <span class="badge b4">${hm(next.g.end - 30)}부터 위험</span>` : ''}` : '오늘 남은 퇴장 고비가 없습니다.';
+  const head = next ? `${next.lv >= 3 ? '가장 주의할 때' : '다음 퇴장'}: <b>${hm(next.g.end)}</b> ${next.g.list.map((e) => e.v.id).join(' · ')} ${next.g.list.length > 1 ? '동시 퇴장' : '퇴장'} — 약 <b>${fmt(next.g.aud)}명</b>이 한꺼번에 나옵니다${next.lv >= 3 ? ` <span class="badge b4">${hm(next.g.end - 30)}부터 위험</span>` : ''}` : '오늘 남은 시간에 관객이 몰려 나오는 공연이 없습니다.';
   const crunchRows = crunch.map((c) => `<li class="${c.past ? 'past' : ''}"><span class="tm">${hm(c.g.end)}</span><span class="badge b${STAGE[c.lv].cls}">${STAGE[c.lv].name}</span><span><b>${c.g.list.map((e) => e.v.id).join(' + ')}</b> ${c.g.list.length > 1 ? '동시 ' : ''}퇴장 약 ${fmt(c.g.aud)}명 → ${c.ns.s.id} 쪽으로 약 ${fmt(c.st)}명${c.past ? ' · 지남' : ''}</span></li>`).join('');
   // 2) 건물별 한 줄: 무엇을, 몇 명 중 몇 명, 지금 어떤지, 무엇을 관리해야 하는지
   const BS = J.BS || buildingStatus(date);
@@ -257,7 +257,7 @@ function overviewHtml(J) {
   const none = VENUES.filter((v) => !evs.some((e) => e.v.id === v.id)).map((v) => v.id);
   return `<div class="card ov"><h3>한눈에 보는 현황 <small>${isToday ? `오늘 ${hm(n)} 기준` : date}</small></h3>
     <div class="ov-head l${next ? next.lv : 1}">${head}</div>
-    <h4>오늘의 퇴장 고비</h4><ul class="crunch">${crunchRows}</ul>
+    <h4>오늘 관객이 몰려 나오는 시간</h4><ul class="crunch">${crunchRows}</ul>
     <h4>건물별 현황</h4>
     <table class="ops-t ovt"><thead><tr><th>건물</th><th>공연</th><th>관객</th><th>지금</th><th>관리가 필요한 점</th><th>지금 단계</th></tr></thead><tbody>${rows}</tbody></table>
     ${none.length ? `<small class="ops-note">오늘 공연·경기가 없는 곳: ${none.join(', ')}</small>` : ''}</div>`;
