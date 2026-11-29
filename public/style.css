@@ -263,3 +263,5 @@ table.lots td small{display:block;color:var(--mute);font-size:.78rem}
 .lotlist .ll-n{flex:1;min-width:0}.lotlist .ll-n b{display:block}.lotlist .ll-n small{color:var(--mute);font-size:.8rem}
 .ctx .t1 .tm{display:block;font-size:.95rem;font-weight:700;color:var(--blue);margin-bottom:1px}
 .pbtn .pk-t{color:var(--blue);font-weight:700}
+.ops-entry{display:block;text-decoration:none;color:inherit;border:2px solid var(--blue-b);background:var(--blue-l)}
+.ops-entry b{display:block;color:var(--blue);font-size:1.05rem}.ops-entry span{font-size:.9rem;color:var(--mute)}

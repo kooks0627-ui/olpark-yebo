@@ -1,0 +1,57 @@
+/* 올팍365 안전 자동 운영판 */
+body.ops{padding-bottom:24px}
+.ops-sub{font-size:.85rem;color:var(--mute);font-weight:600;margin-left:6px}
+.ops-upd{font-size:.82rem;color:var(--mute)}
+.ops #opsRe{margin-left:auto}
+.ops-sub{white-space:nowrap}
+.ops-wrap{max-width:980px}
+.ops-day{display:flex;align-items:center;gap:8px;margin:12px 0;flex-wrap:wrap}
+.ops-day label{font-weight:700}
+.ops-day input{font:inherit;padding:6px 8px;border:1px solid var(--line)}
+.ops-link{margin-left:auto;font-size:.9rem;color:var(--blue)}
+.card h3{margin:0 0 10px;font-size:1.08rem}
+.card h3 small{font-weight:500;color:var(--mute);font-size:.82rem;margin-left:6px}
+.st{border-width:2px}
+.st1{border-color:#bfe1cd}.st2{border-color:#f1d48a}.st3{border-color:#e9a39b;background:#fffafa}
+.st-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.st-lbl{font-weight:700;color:var(--mute)}
+.st .badge{font-size:1.25rem;padding:4px 14px}
+.st-top .btn{margin-left:auto}
+.st-act{font-size:1rem;margin:10px 0;font-weight:600}
+.ops-t{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:.93rem}
+.ops-t th{text-align:left;font-size:.8rem;color:var(--mute);font-weight:600;border-bottom:1px solid var(--line);padding:6px}
+.ops-t td{border-bottom:1px solid var(--line);padding:8px 6px;vertical-align:top}
+.ops-t td small{display:block;color:var(--mute);font-size:.8rem;margin-top:2px}
+.ops-t td .badge{margin-top:4px;font-size:.78rem}
+.ops-note{display:block;color:var(--mute);font-size:.82rem;margin:4px 0}
+.ops-param{margin:0 0 8px;font-size:.9rem}
+.ops-param input{width:72px;font:inherit;padding:4px 6px;border:1px solid var(--line);margin:0 4px}
+.todo{list-style:none;margin:0;padding:0}
+.todo li{border-bottom:1px solid var(--line)}
+.todo label{display:flex;gap:10px;align-items:flex-start;padding:9px 4px;cursor:pointer}
+.todo input{margin-top:4px;width:18px;height:18px;flex:none}
+.todo .tt{font-weight:800;color:var(--blue);min-width:3.2em}
+.todo small{display:block;color:var(--mute);font-size:.8rem}
+.todo li.done span{color:var(--mute);text-decoration:line-through}
+.todo li.done small{text-decoration:none}
+.todo li.now{background:#eef4fb}
+.todo li.late small{color:#b0412f}
+.hot{color:#b0412f;font-size:.82rem}
+.msg{border:1px solid var(--line);padding:10px 12px;margin:8px 0}
+.msg-h{display:flex;align-items:center;justify-content:space-between}
+.msg p{margin:6px 0 0}
+.trend{width:100%;height:auto;background:#fafbfd;border:1px solid var(--line)}
+.trend .ln{fill:none;stroke:var(--blue);stroke-width:2.5}
+.trend .cap{stroke:#c0392b;stroke-dasharray:5 4}
+.trend .pt{fill:var(--blue)}
+.trend .lab{font-size:12px;fill:#5d6878}.trend .lab.b{fill:#1b2230;font-weight:700}
+.fc{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin:6px 0}
+.fc-i{border:1px solid var(--line);padding:6px 8px;font-size:.85rem}
+.fc-i b{display:block}.fc-i small{display:block;color:var(--mute)}
+.fc-i.l2{background:#fff6dd}.fc-i.l3{background:#fdecea}
+.olog{list-style:none;padding:0;margin:0 0 8px;font-size:.9rem}
+.olog li{padding:4px 0;border-bottom:1px solid var(--line)}
+.olog b{color:var(--blue);margin-right:6px}
+.basis ul{margin:0;padding-left:1.2em;font-size:.9rem}.basis li{margin:4px 0}
+@media print{.appbar button,.ops-day a,#opsNoti,.msg-h .btn,#opsCsv,#opsPrint{display:none}.card{break-inside:avoid}}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 10px}.grp span{font-weight:700;font-size:.9rem;color:var(--mute)}.grp .btn.on{background:var(--blue-l);border-color:var(--blue);color:var(--blue);font-weight:700}
