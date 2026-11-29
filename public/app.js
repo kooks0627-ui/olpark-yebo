@@ -159,8 +159,8 @@ function renderForecast() {
   if (isToday) {
     const ln = levelOf(ratio[nowH]);
     html += `<div class="muted">지금(${nowH}시) 주차장 예상</div><div class="big"><span class="badge b${ln.cls}">${ln.name}</span> 약 ${Math.round(Math.min(ratio[nowH], 1) * 100)}%</div>`;
-    const nextBusy = ratio.findIndex((r, h) => h > nowH && levelOf(r).cls >= 3);
-    if (nextBusy > 0) html += `<p><b>${nextBusy}시부터 혼잡해질 것으로 예상됩니다.</b></p>`;
+    const nextUp = ratio.findIndex((r, h) => h > nowH && h <= 22 && levelOf(r).cls > ln.cls);
+    if (nextUp > 0) html += `<p><b>${nextUp}시부터 '${levelOf(ratio[nextUp]).name}' 단계로 올라갈 것으로 예상됩니다.</b></p>`;
     html += '<hr class="sep">';
   }
   html += `<div class="muted">가장 붐비는 시간</div><div class="big">${peakH}시 · <span class="badge b${lv.cls}">${lv.name}</span></div>`;
@@ -299,7 +299,11 @@ function liveText() {
   const p = LIVE && LIVE.parking;
   if (!p || !p.live || p.date !== todayStr()) return '';
   const r = p.live.parked / p.live.capacity, lv = levelOf(r);
-  return `<div class="live"><span class="dot"></span><b>지금 주차장</b> 동2·남2·북2문 ${p.live.parked.toLocaleString()} / ${p.live.capacity.toLocaleString()}대 <span class="badge b${lv.cls}">${lv.name}</span><small>기관 실시간 정보 · ${new Date(LIVE.fetchedAt).toTimeString().slice(0, 5)} 기준</small></div>`;
+  const pct = Math.min(100, Math.round(r * 100));
+  return `<div class="live"><div class="lv-top"><span class="dot"></span><b>지금 주차장</b><span class="badge b${lv.cls}">${lv.name}</span><small>${new Date(LIVE.fetchedAt).toTimeString().slice(0, 5)} 기준</small></div>
+  <div class="lv-num"><b>${p.live.parked.toLocaleString()}</b> / ${p.live.capacity.toLocaleString()}대 <span>${pct}%</span></div>
+  <div class="meter"><i class="b${lv.cls}" style="width:${pct}%"></i></div>
+  <small class="lv-src">동2·남2·북2문 주차장 · 기관 실시간 정보</small></div>`;
 }
 function searchItems(q) {
   q = q.trim().toLowerCase();
@@ -330,6 +334,7 @@ function renderGuidePicks() {
   document.querySelectorAll('[data-sit]').forEach((b) => b.classList.toggle('on', b.dataset.sit === G.sit));
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === G.mode));
   $('#gEasy').classList.toggle('on', !!G.easy);
+  $('#gLoc').classList.toggle('on', !!G.pos);
   const sitName = G.ev && G.ev.place ? { go: '가는 길', home: '집에 가는 길' }[G.sit] : { go: '공연 보러 가는 중', home: '공연 끝, 집에 가는 길' }[G.sit] || '';
   $('#gCtx').innerHTML = G.ev
     ? `<div class="muted">${G.ev.date === todayStr() ? '오늘' : G.ev.date} · ${sitName}</div><div class="t1">${G.ev.place ? '' : G.ev.start + ' '}${(placeOf(G.ev.venue) || {}).id || G.ev.venue}</div><div class="muted">${G.ev.title}</div>`
@@ -430,9 +435,9 @@ function guideHome(e, v) {
     const plan = homePlan(v, Math.max(aud, 500));
     const best = plan.opts[0];
     const wt = (m) => (m <= 1 ? '대기 거의 없음' : `대기 약 ${m}분`);
-    head = `<b>${best.s.id}</b>으로 가세요(${best.s.lines}) · 총 약 <b>${best.total}분</b>`;
+    head = `<b>${best.s.id}</b>으로 가세요 · 총 약 <b>${best.total}분</b>`;
     items = [
-      `${best.s.id}까지 걸어서 ${best.s.walk}분, ${wt(best.wait)}이 예상됩니다.`,
+      `${best.s.id}(${best.s.lines})까지 걸어서 ${best.s.walk}분, ${wt(best.wait)}이 예상됩니다.`,
       ...(!e.place && plan.naiveWait - best.wait >= 5 ? [`모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다. 다른 역도 함께 이용하면 더 빠릅니다.`] : []),
       ...plan.opts.slice(1).map((o) => `다른 길: ${o.s.id}(${o.s.lines}) 걸어서 ${o.s.walk}분 + ${wt(o.wait)} = 약 ${o.total}분`),
       '사람이 많은 계단·에스컬레이터 앞에서는 멈추지 말고 안내 요원의 지시를 따르세요.',
@@ -466,9 +471,15 @@ function renderGuide() {
   const hh = G.sit === 'go' ? Math.max(parseInt(e.start, 10) - (e.place ? 0 : 1), 0) : Math.min(Math.floor((r.end ?? 0) / 60), 23);
   const wx = wxText(e.date, hh);
   const adv = wxAdvice(e.date, Math.max(hh - 2, 0), Math.min(hh + 2, 23));
-  out.innerHTML = `<div class="card answer"><div class="muted">${v.id}${e.place ? '' : ' · ' + e.title}<br>${sub}${wx ? '<br>' + wx : ''}</div><div class="big">${r.head}</div>${r.notes.join('')}${adv}${stepsHtml(r.items)}</div>
+  out.innerHTML = `<div class="card answer"><div class="ans-head"><div class="ans-sub">${sub}</div><div class="big">${r.head}</div>${wx ? `<div class="ans-wx">${wx}</div>` : ''}</div><div class="ans-body">${r.notes.join('')}${adv}${stepsHtml(r.items)}</div></div>
   <p class="note">2025년 올림픽공원 입출차 기록, 기관 공개 정보(주차 안내·혼잡도 기록·실시간 주차대수)로 계산한 안내입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
 }
+
+function tickClock() {
+  const d = new Date(), wd = '일월화수목금토'[d.getDay()];
+  const el = $('#clock'); if (el) el.innerHTML = `${d.getMonth() + 1}월 ${d.getDate()}일 (${wd}) <b>${pad(d.getHours())}:${pad(d.getMinutes())}</b>`;
+}
+tickClock(); setInterval(tickClock, 15000);
 
 function initGuide() {
   const t = todayStr();
@@ -481,8 +492,10 @@ function initGuide() {
   $('#gChange').addEventListener('click', () => { $('#gPicker').hidden = !$('#gPicker').hidden; if (!$('#gPicker').hidden) $('#gSearch').focus(); });
   $('#gSearch').addEventListener('input', renderGuidePicks);
   $('#gEasy').addEventListener('click', () => { G.easy = !G.easy; saveGuide(); renderGuide(); });
-  document.querySelectorAll('[data-sit]').forEach((b) => b.addEventListener('click', () => { G.sit = b.dataset.sit; saveGuide(); renderGuide(); }));
-  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { G.mode = b.dataset.mode; saveGuide(); renderGuide(); }));
+  // 고르면 답이 바로 보이도록 답 위치로 내려 준다(답이 이미 화면에 보이면 그대로)
+  const toAnswer = () => { const o = $('#gOut'); if (o.firstElementChild && o.getBoundingClientRect().top > window.innerHeight * 0.55) o.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  document.querySelectorAll('[data-sit]').forEach((b) => b.addEventListener('click', () => { G.sit = b.dataset.sit; saveGuide(); renderGuide(); toAnswer(); }));
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { G.mode = b.dataset.mode; saveGuide(); renderGuide(); toAnswer(); }));
   $('#gLoc').addEventListener('click', () => {
     if (!navigator.geolocation) { $('#gLocMsg').textContent = '이 브라우저에서는 위치 기능을 쓸 수 없습니다.'; return; }
     $('#gLocMsg').textContent = '위치를 확인하고 있습니다…';
@@ -549,6 +562,7 @@ async function init() {
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === b.dataset.tab));
+    document.body.classList.toggle('wide', b.dataset.tab === 'admin'); window.scrollTo(0, 0);
   }));
   const opts = PLACES.venues.map((v) => `<option>${v.id}</option>`).join('');
   $('#eVenue').innerHTML = opts;
