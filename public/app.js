@@ -555,10 +555,11 @@ function renderGuidePicks() {
   const q = $('#gSearch') ? $('#gSearch').value : '';
   const { evs, places } = searchItems(q);
   const today = guideEvents(todayStr());
-  // 날짜 → 시작 시각 순. 오늘 공연은 모두, 다른 날은 합쳐서 8개까지
+  // 날짜 → 시작 시각 순
   const byTime = (x, y) => (x.date + x.start).localeCompare(y.date + y.start);
   const later = evs.filter((e) => e.date !== todayStr()).sort(byTime);
-  const list = q ? evs.slice().sort(byTime) : [...today.slice().sort(byTime), ...later.slice(0, Math.max(8 - today.length, 3))];
+  // 기본은 오늘 공연만. 오늘 공연이 없으면 가장 가까운 날 공연을 보여 주고, 검색하면 다른 날도 찾는다
+  const list = q ? evs.slice().sort(byTime) : (today.length ? today.slice().sort(byTime) : later.filter((e) => later.length && e.date === later[0].date));
   const WD = '일월화수목금토';
   const dLabel = (d) => { const t = new Date(d + 'T00:00:00'); return `${d === todayStr() ? '오늘 · ' : ''}${t.getMonth() + 1}월 ${t.getDate()}일 (${WD[t.getDay()]})`; };
   $('#gEvents').innerHTML =
