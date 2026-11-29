@@ -113,17 +113,16 @@ function renderBoard(date) {
   // 4) 자동 조정 제안: 큰 공연은 그대로 두고, 나머지 공연의 시작을 -30~+60분 옮겨 가장 붐비는 순간을 낮춘다
   const sugg = suggestShifts(date, evs);
 
-  el.innerHTML = `<div class="card"><h3>공연장 현황판 <small>${date === todayStr() ? '오늘' : date} · 공원 안 공연장 ${VENUES.length}곳</small></h3>
-    <div class="board-sum"><div><b>${evs.length}</b><span>공연</span></div><div><b>${fmt(evs.reduce((a, e) => a + e.aud, 0))}</b><span>관객 합계</span></div><div><b>${hm(pk.at)}</b><span>가장 붐비는 10분</span></div><div class="${pk.m >= L ? 'bad' : pk.m >= L * 0.7 ? 'mid' : ''}"><b>${Math.round((pk.m / L) * 100)}%</b><span>처리 한계 대비</span></div></div>
-    <h4>공원 지도 현황 <small>시각을 옮겨 보면 건물·역·출입문 상태가 바뀝니다</small></h4>
+  const sum = `<div class="board-sum"><div><b>${evs.length}</b><span>공연</span></div><div><b>${fmt(evs.reduce((a, e) => a + e.aud, 0))}</b><span>관객 합계</span></div><div><b>${hm(pk.at)}</b><span>가장 붐비는 10분</span></div><div class="${pk.m >= L ? 'bad' : pk.m >= L * 0.7 ? 'mid' : ''}"><b>${Math.round((pk.m / L) * 100)}%</b><span>처리 한계 대비</span></div></div>`;
+  el.innerHTML = `<div class="card" data-pane="map"><h3>공원 지도 현황 <small>${date === todayStr() ? '오늘' : date} · 시각을 옮겨 보면 건물·역·출입문 상태가 바뀝니다</small></h3>${sum}
     <div class="map-ctl"><input type="range" id="mapT" min="${B0}" max="${B1 - BW}" step="${BW}" value="${mapT(date, pk)}" aria-label="지도 시각"><button class="btn small" data-mt="${pk.at}">가장 붐빌 때 ${hm(pk.at)}</button>${isToday ? `<button class="btn small" data-mt="${Math.floor(n / BW) * BW}">지금</button>` : ''}</div>
     <div class="map-kind"><button class="btn small ${MAP_KIND === 'real' ? 'on' : ''}" data-mk="real">실제 지도</button><button class="btn small ${MAP_KIND === 'svg' ? 'on' : ''}" data-mk="svg">안내도 그림</button></div>
     <div id="mapBox" class="mapbox">${MAP_KIND === 'real' && window.L ? '<div id="lmap"></div>' : mapSvg(date, evs, mapT(date, pk))}</div>
-    <h4>하루 흐름 <small>건물별 공연 시간과 공원 전체 입장·퇴장 인원(10분 단위)</small></h4>
+    </div><div class="card" data-pane="flow"><h3>겹침 경보·일정 조정 <small>건물별 공연 시간과 공원 전체 입장·퇴장 인원(10분 단위)</small></h3>${sum}
     <div class="gwrap">${svg}</div>
     ${warns.length ? `<h4>겹침 경보</h4>${warns.map((w) => `<div class="${w.m >= L ? 'warn' : 'note-y'}"><b>${hm(w.a)}~${hm(w.b)} · ${[...w.who].join(' + ')}</b> — 10분에 최대 퇴장 약 ${fmt(w.outM)}명${w.inM > 100 ? ` + 입장 약 ${fmt(w.inM)}명` : ''} (처리 한계의 ${Math.round((w.m / L) * 100)}%)<ul>${ctl(w).map((x) => `<li>${x}</li>`).join('')}</ul></div>`).join('')}` : '<div class="safe">이 날은 입장·퇴장이 처리 한계의 70%를 넘는 시간대가 없습니다.</div>'}
     ${sugg ? `<h4>일정 조정 제안 <small>(대관 단계에서 시작 시각을 정할 때)</small></h4><div class="sugg"><p>${sugg.items.map((x) => `<b>${x.e.v.id}</b> ${x.e.title.slice(0, 24)} — 시작 ${hm(x.e.st - x.e.shift)} → <b>${hm(x.e.st - x.e.shift + x.s)}</b> (${x.s > 0 ? '+' : ''}${x.s}분)`).join('<br>')}</p><p>가장 붐비는 10분: 약 ${fmt(sugg.before)}명 → <b>${fmt(sugg.after)}명</b> (처리 한계의 ${Math.round((sugg.before / L) * 100)}% → ${Math.round((sugg.after / L) * 100)}%)</p><button class="btn small" id="bApply">이 제안으로 표 바꿔 보기</button> <button class="btn small" id="bReset">조정 모두 되돌리기</button></div>` : (evs.some((e) => e.shift) ? '<button class="btn small" id="bReset">조정 모두 되돌리기</button>' : '')}
-    <h4>건물별 일정 <small>관객 수를 고치거나 시작 시각을 옮기면 위 그래프가 바로 바뀝니다</small></h4>
+    </div><div class="card" data-pane="venues"><h3>건물별 일정 <small>공원 안 ${VENUES.length}곳 · 관객 수를 고치거나 시작 시각을 옮기면 겹침 경보가 바로 바뀝니다</small></h3>
     <table class="ops-t board"><thead><tr><th>건물·수용</th><th>공연</th><th>관객</th><th>수용 대비</th><th>시작 조정</th></tr></thead><tbody>${rows}</tbody></table>
     <small class="ops-note">수용 대비: 90% 이상 위험(매진급 — 출구·화장실·매점까지 붐비고 퇴장이 오래 걸림), 70% 이상 주의. 야외는 1㎡당 2명 이상 주의, 3명 이상 위험으로 보수적으로 봅니다(행정안전부 밀집 단계 2명·3~4명·5명). 처리 한계는 세 역이 1분에 들여보내는 인원(추정)을 지하철 이용 비율로 나눈 값입니다.</small>
     <h4>새 공연 검토 <small>대관 전에 넣어 보고 겹침을 확인</small></h4>

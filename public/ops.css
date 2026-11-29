@@ -97,3 +97,25 @@ body.ops{padding-bottom:24px}
 .lgate{display:inline-block;white-space:nowrap;background:#fff;border:1px solid #b8c2cf;padding:1px 5px;font:600 11px Pretendard,system-ui,sans-serif;color:#5d6878;transform:translate(-50%,-50%)}
 .lgate.main{border:2px solid #1f5fbf;color:#1f5fbf}.lgate b{display:block;color:#c9473b;font-size:11px}
 @media (max-width:600px){#lmap{height:420px}}
+
+.ops-strip .strip{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;background:#fff;border:2px solid var(--line);padding:8px 12px;cursor:pointer;margin-bottom:8px}
+.ops-strip .strip span:last-child{font-size:.9rem;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ops-strip .st2{border-color:#f1d48a}.ops-strip .st3{border-color:#e9a39b;background:#fffafa}
+.ops-tabs{position:sticky;top:56px;z-index:9;display:flex;gap:4px;overflow-x:auto;background:var(--bg);padding:6px 0 8px;margin-bottom:6px;scrollbar-width:none}
+.ops-tabs::-webkit-scrollbar{display:none}
+.ops-tabs button{flex:none;font:inherit;font-size:.92rem;font-weight:600;padding:8px 14px;border:1px solid var(--line);background:#fff;color:var(--mute);cursor:pointer}
+.ops-tabs button.on{background:var(--blue-l);border-color:var(--blue);color:var(--blue);font-weight:800}
+[data-pane][hidden]{display:none!important}
+@media print{.ops-tabs,.ops-strip{display:none}[data-pane][hidden]{display:block!important}}
+
+/* 큰 모니터: 왼쪽 세로 메뉴 + 넓은 화면 */
+@media (min-width:1000px){
+  .ops .appbar{max-width:none}
+  .ops-wrap{max-width:1600px;display:grid;grid-template-columns:210px minmax(0,1fr);column-gap:20px;align-items:start}
+  .ops-wrap>*{grid-column:2}
+  .ops-tabs{grid-column:1;grid-row:1 / span 30;flex-direction:column;position:sticky;top:72px;align-self:start;overflow:visible;padding:12px 0;background:none;gap:6px}
+  .ops-tabs button{text-align:left;padding:12px 16px;font-size:1rem;width:100%}
+  .ops-tabs button.on{border-left:4px solid var(--blue)}
+  #lmap{height:68vh;min-height:520px}
+  .gantt{min-width:0}
+}

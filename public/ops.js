@@ -207,6 +207,8 @@ function renderStage(J) {
     2: '동선 관리 준비: 공연장 출구·역 방향 일방통행 동선을 정하고 요원을 배치합니다. 방문객 화면에 분산 귀가 안내가 자동으로 켜져 있습니다.',
     3: '진입 통제·분산 퇴장: 만차 주차장 진입을 막고 우회 안내, 공연장별 퇴장 시각을 나누고, 역 출입구를 들어가는 곳과 나가는 곳으로 나눠 운영합니다. 필요하면 역에 교차 정차·무정차 통과를 요청합니다.',
   }[J.stage];
+  $('#opsStrip').innerHTML = `<button class="strip st${S.n}" data-go="now"><span class="badge b${S.cls}">${S.n}단계 ${S.name}</span><span>${J.ind.filter((x) => x.lv === J.stage).map((x) => `${x.k}: ${x.val.split(' · ')[0]}`).join(' · ') || '특이 사항 없음'}</span></button>`;
+  $('#opsStrip').querySelector('[data-go]').addEventListener('click', () => showPane('now'));
   $('#opsStage').innerHTML = `<div class="card st st${S.n}"><div class="st-top"><span class="st-lbl">${J.isToday ? '지금 운영 단계' : '이날 예상 최고 단계'}</span><span class="badge b${S.cls}">${S.n}단계 ${S.name}</span><button id="opsNoti" class="btn small">${'Notification' in window && Notification.permission === 'granted' ? '경보 알림 켜짐' : '단계가 오르면 알림 받기'}</button></div>
     <p class="st-act">${act}</p>
     ${J.left.length > 1 ? `<div class="grp"><span>퇴장 묶음 고르기</span>${J.left.map((x) => `<button class="btn small ${J.g === x ? 'on' : ''}" data-g="${x.end}">${hm(x.end)} 종료 · ${x.list.map((e) => e.v.id).join('+')} · ${fmt(x.aud)}명</button>`).join('')}</div>` : ''}
@@ -365,7 +367,7 @@ function renderAll() {
   const date = $('#opsDate').value || todayStr();
   const J = judge(date);
   notifyIfUp(date, J);
-  renderStage(J); if (typeof renderBoard === 'function') renderBoard(date); renderTodo(J, date); renderExit(J); renderStaff(J); renderMsg(J); renderTrend(date); renderLog(date); renderBasis();
+  renderStage(J); if (typeof renderBoard === 'function') renderBoard(date); showPane(PANE, true); renderTodo(J, date); renderExit(J); renderStaff(J); renderMsg(J); renderTrend(date); renderLog(date); renderBasis();
   const t = LIVE && (LIVE.parkingAt || LIVE.fetchedAt);
   $('#opsUpd').textContent = `${new Date().toTimeString().slice(0, 5)} 갱신${t ? ` · 주차 ${new Date(t).toTimeString().slice(0, 5)} 기준` : ''}`;
 }
@@ -382,7 +384,17 @@ async function refresh() {
   b.disabled = false; b.textContent = '새로고침';
   renderAll();
 }
+// 메뉴: 한 번에 한 화면만 보여 준다(고른 메뉴는 기억)
+let PANE = store.get('ops_pane', 'now');
+function showPane(p, quiet) {
+  PANE = p; store.set('ops_pane', p);
+  document.querySelectorAll('[data-pane]').forEach((x) => (x.hidden = x.dataset.pane !== p));
+  document.querySelectorAll('#opsTabs [data-p]').forEach((b) => b.classList.toggle('on', b.dataset.p === p));
+  if (p === 'map' && typeof LMAP !== 'undefined' && LMAP) setTimeout(() => LMAP.invalidateSize(), 30);
+  if (!quiet) window.scrollTo({ top: 0 });
+}
 (async function init() {
+  document.querySelectorAll('#opsTabs [data-p]').forEach((b) => b.addEventListener('click', () => showPane(b.dataset.p)));
   $('#opsDate').value = todayStr();
   const [M, E] = await Promise.all([getJ('model.json'), getJ('events.json')]);
   MODEL = M; EVENTS = Array.isArray(E) ? E : (E && E.events) || [];

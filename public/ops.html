@@ -18,15 +18,19 @@
 </header>
 <main class="wrap ops-wrap">
   <div class="ops-day"><label for="opsDate">운영일</label><input type="date" id="opsDate"><span class="ops-upd" id="opsUpd"></span><a class="ops-link" href="./" target="_blank" rel="noopener">방문객 화면 열기</a></div>
-  <section id="opsStage"></section>
+  <div id="opsStrip" class="ops-strip"></div>
+  <nav class="ops-tabs" id="opsTabs">
+    <button data-p="now">운영 단계</button><button data-p="map">지도 현황</button><button data-p="flow">겹침·조정</button><button data-p="venues">건물별 일정</button><button data-p="todo">할 일</button><button data-p="exit">퇴장·배치</button><button data-p="msg">안내 문안</button><button data-p="log">기록·근거</button>
+  </nav>
+  <section id="opsStage" data-pane="now"></section>
   <section id="opsBoard"></section>
-  <section id="opsTodo"></section>
-  <section id="opsExit"></section>
-  <section id="opsStaff"></section>
-  <section id="opsMsg"></section>
-  <section id="opsTrend"></section>
-  <section id="opsLog"></section>
-  <section id="opsBasis"></section>
+  <section id="opsTodo" data-pane="todo"></section>
+  <section id="opsExit" data-pane="exit"></section>
+  <section id="opsStaff" data-pane="exit"></section>
+  <section id="opsMsg" data-pane="msg"></section>
+  <section id="opsTrend" data-pane="log"></section>
+  <section id="opsLog" data-pane="log"></section>
+  <section id="opsBasis" data-pane="log"></section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="ops.js"></script>
