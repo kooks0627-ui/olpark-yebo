@@ -124,7 +124,7 @@ function wxAdvice(date, h0, h1) {
   const rainy = w.rain.slice(h0, h1 + 1).some((r) => r >= 1);
   const cold = w.temp.slice(h0, h1 + 1).some((t) => t <= 0);
   const tips = [];
-  if (rainy) tips.push(`비 예보가 있습니다. 통계상 비 오는 시간에는 주차 차량이 평소보다 약 ${Math.round((1 - MODEL.wetf) * 100)}% 적었고, 비 오는 공연 날에는 공연 전 추가로 들어온 차량이 맑은 날보다 적었습니다. 대신 역과 실내 대기 공간이 붐빌 수 있습니다.`);
+  if (rainy) tips.push(`비 예보가 있습니다. 통계상 비 오는 시간에는 주차 차량이 평소보다 약 ${Math.round((1 - MODEL.wetf) * 100)}% 적었고, 비 오는 공연 날에는 공연 전 추가로 들어온 차량이 맑은 날보다 적었습니다.`);
   if (cold) tips.push('영하의 날씨가 예보되어 있습니다. 야외 대기 시간을 줄이도록 입장 시각에 맞춰 도착하세요.');
   return tips.map((t) => `<div class="safe">${t}</div>`).join('');
 }
@@ -161,7 +161,7 @@ function parkNowHtml(date, evs) {
   for (const x of L.slice().sort((a, b) => a.en - b.en)) { const g = groups.find((y) => Math.abs(y.en - x.en) <= 30); if (g) { g.list.push(x); g.aud += x.aud; } else groups.push({ en: x.en, aud: x.aud, list: [x] }); }
   const tips = groups.filter((g) => g.aud >= 3000 && !(isToday && n > g.en + 30)).map((g) => {
     const big = g.aud >= 10000;
-    return `<div class="${big ? 'warn' : 'note-y'}"><b>${hm(g.en)} 무렵 ${g.list.map((x) => x.id).join('·')} ${g.list.length > 1 ? '동시에 ' : ''}끝남 — 약 ${g.aud.toLocaleString()}명이 한꺼번에 나옵니다.</b><br>${hm(g.en)}~${hm(g.en + 30)}에는 올림픽공원역과 동2·북2문 주변이 가장 붐빕니다. ${big ? '이 시간에 공원을 지나거나 역을 이용한다면 몽촌토성역·한성백제역을 이용하거나 30분 뒤에 움직이세요.' : '조금 시간을 두고 움직이면 편합니다.'}</div>`;
+    return `<div class="${big ? 'warn' : 'note-y'}"><b>${hm(g.en)} 무렵 ${g.list.map((x) => x.id).join('·')} ${g.list.length > 1 ? '동시에 ' : ''}끝남 — 약 ${g.aud.toLocaleString()}명이 한꺼번에 나옵니다.</b><br>${big ? `가장 가까운 역은 올림픽공원역입니다. ${hm(g.en)}~${hm(g.en + 30)}에 이동한다면 몽촌토성역·한성백제역을 이용하거나 30분 뒤에 움직이면 같은 시간대 이동을 피할 수 있습니다.` : '같은 시간에 나오는 관객이 많습니다. 시간을 두고 움직이세요.'}</div>`;
   }).join('');
   return `<h3>이날 공원 공연 현황</h3>${tips}<div class="pn">${rows}</div><small class="muted">관객 수는 예상치입니다. 종료 시각은 기관 안내가 없으면 시작 후 150분으로 계산합니다.</small>`;
 }
@@ -190,11 +190,11 @@ function renderForecast() {
   if (fa) html += `<p><b>${arriveText(date, fa)}</b></p>`;
   else if (isToday && peakH < nowH) html += '<p>오늘 가장 붐비는 시간은 지났습니다.</p>';
   else if (lv.cls >= 3) html += '<p>주차장이 붐빕니다. 가능하면 지하철을 이용하세요.</p>';
-  else html += '<p>주차에 큰 어려움은 없을 것으로 보입니다.</p>';
+  else html += '<p>예보상 이날 주차장이 다 차는 시간대는 없습니다.</p>';
   for (const g of exitGroups(evs)) {
     const w = exitWait(g.aud);
     const names = g.evs.map((x) => (placeOf(x.venue) || {}).id || x.venue).join('·');
-    if (w.clearMin >= 15) html += `<p>${names} 공연이 끝난 뒤 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나가 <b>출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분</b> 걸릴 수 있습니다.</p>`;
+    if (w.clearMin >= 15) html += `<p>${names} 공연이 끝난 뒤 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나가 <b>출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분</b> 걸리는 것으로 계산됩니다(2025년 출차 기록 기준).</p>`;
   }
   const wxs = wxText(date, isToday ? nowH : peakH); if (wxs) html += `<p class="muted">${wxs}</p>`; html += wxAdvice(date, 9, 21);
   const vd = typeof verifyDay === 'function' && VLOG[date] ? verifyDay(date) : null;
@@ -676,7 +676,7 @@ function guideGo(e, v) {
     else if (late && fa && fa.now) head = '<b>지금은 주차장이 거의 찼습니다</b>';
     else if (late) head = '<b>지금 바로 출발하세요</b>';
     else head = `<b>${hm(arriveBy)}</b> 전에 주차하세요`;
-    if (late) notes.push(`<div class="warn">${fa && fa.now ? '지금 동2·남2·북2문 주차장이 만차 수준입니다. 자리를 찾아 도는 차가 많으면 공연 시간에 늦을 수 있습니다. <b>가까운 역에 차를 두고 지하철로 오거나, P1 주차장(562대)으로 바로 가세요.</b>' : `권장 도착 시각(${hm(arriveBy)})이 지났습니다.${fullM != null ? ` ${hm(fullM)} 무렵 만차가 예상되니 지금 바로 오세요.` : ''} 공연장 앞 주차장(${(v.lot || '').split('·')[0]})이 차 있으면 기다리지 말고 P1 주차장(562대)으로 가세요.`}</div>`);
+    if (late) notes.push(`<div class="warn">${fa && fa.now ? '지금 동2·남2·북2문 주차장이 만차 수준입니다. <b>가까운 역에 차를 두고 지하철로 오거나, P1 주차장(562대)으로 바로 가세요.</b>' : `권장 도착 시각(${hm(arriveBy)})이 지났습니다.${fullM != null ? ` ${hm(fullM)} 무렵 만차가 예상되니 지금 바로 오세요.` : ''} 공연장 앞 주차장(${(v.lot || '').split('·')[0]})이 차 있으면 기다리지 말고 P1 주차장(562대)으로 가세요.`}</div>`);
     const LPk = LIVE && LIVE.parking;
     const liveNow = e.date === todayStr() && LPk && LPk.live && LPk.date === e.date ? `<b>공연장 주변 주차장 지금: ${LPk.live.parked >= LPk.live.capacity ? '빈자리 없음' : `남은 자리 약 ${(LPk.live.capacity - LPk.live.parked).toLocaleString()}자리`} (${Math.min(100, Math.round(LPk.live.parked / LPk.live.capacity * 100))}% 사용)</b><br><small>북2·동2·남2문 주차장을 모두 합친 실시간 숫자입니다. 주차장별 빈자리는 아래 목록의 기록을 참고하세요.</small>` : '';
     items = [
@@ -1014,13 +1014,13 @@ function renderAnalysis() {
     ${w.temp.map((t) => `<tr><td>기온 ${t.bin}</td><td>${t.pct}</td><td>${t.hours}시간</td></tr>`).join('')}
     ${w.hum.map((t) => `<tr><td>습도 ${t.bin}</td><td>${t.pct}</td><td>${t.hours}시간</td></tr>`).join('')}
     </tbody></table>
-    ${w.show_rain_days ? `<p>비 온 공연 날(${w.show_rain_days}일)에는 공연 전 추가 입차가 관람객 1천 명당 ${w.show_rain_extraIn_per1000}대로, 맑은 공연 날(${w.show_dry_extraIn_per1000}대)보다 적었습니다. 비 오는 날에는 차를 가져오는 관람객이 줄어드는 것으로 보입니다.</p>` : ''}
+    ${w.show_rain_days ? `<p>비 온 공연 날(${w.show_rain_days}일)에는 공연 전 추가 입차가 관람객 1천 명당 ${w.show_rain_extraIn_per1000}대로, 맑은 공연 날(${w.show_dry_extraIn_per1000}대)보다 적었습니다.</p>` : ''}
     <div class="safe"><b>비 예보일 전략</b> · 야외 주차 안내 인력 축소 · 역~공연장 동선과 실내 대기 공간에 인력 배치 · 실내 공연·실내 시설 안내 강화</div>
     <div class="safe"><b>영하·폭염일 전략</b> · 야외 대기줄을 짧게 운영 · 입장 시각 분산 안내</div></div>`;
   const gi = MODEL.gateIn, go = MODEL.gateOut;
   h += `<div class="card"><h3>공연 날 출입문 이용 (주차 공간 배치)</h3><table><thead><tr><th>출입문</th><th>들어온 차량</th><th>나간 차량</th></tr></thead><tbody>
     ${Object.keys(gi).map((k) => `<tr><td>${k}</td><td>${gi[k]}%</td><td>${go[k] ?? '-'}%</td></tr>`).join('')}</tbody></table>
-    <p class="muted">공연 날 차량의 대부분이 북2문·동2문·남2문으로 드나듭니다. 남2문·서2문 쪽 주차로 나눠 안내하면 특정 출구에 몰리는 것을 줄일 수 있습니다.</p></div>`;
+    <p class="muted">공연 날 차량의 대부분이 북2문·동2문·남2문으로 드나듭니다. 남2문·서2문 쪽 주차로 나눠 안내하는 방안을 제안합니다.</p></div>`;
   const v = MODEL.valid;
   h += `<div class="card"><h3>예측 정확도</h3><p>시간 순서로 앞 75% 공연일로 계수를 만들고, 뒤 25%(${v.test_days}일, ${v.cut} 이후)를 예측해 공연 전후 7시간의 주차 차량 수를 비교했습니다. 평균 오차 ${v.mae_cars}대로, 공연·날씨를 고려하지 않은 평소 평균(${v.naive_mae_cars}대)보다 ${v.improve_pct}% 정확했습니다.</p></div>`;
   $('#analysis').innerHTML = h;
@@ -1034,7 +1034,7 @@ function renderLotStats() {
   const rows = Object.entries(H).sort((a, b) => b[1].full - a[1].full);
   box.innerHTML = `<div class="card"><h3>주차장별 만차 기록</h3><p class="muted">기관 '주차장 혼잡도 정보'(2025년 2월~2026년 8월, 기록 699건) 중 주차장마다 '만차'로 기록된 비율과, 만차가 기록된 시각의 중앙값입니다.</p>
   <table><thead><tr><th>주차장</th><th>출입문 구역</th><th>주차면</th><th>만차 비율</th><th>주로 만차 시각</th><th>기록 수</th></tr></thead><tbody>${rows.map(([l, h]) => `<tr><td>${l}</td><td>${zoneOf(l)}</td><td>${CARS[l] || (CARS[l.replace(/[AB]$/, '')] ? `P1 합계 ${CARS.P1}` : '-')}</td><td><b>${h.full}%</b></td><td>${h.fullHourMed}시</td><td>${h.n}</td></tr>`).join('')}</tbody></table>
-  <p class="muted"><b>데이터 개선 제안</b> · 만차 때문에 들어오지 못하고 돌아간 차량 수와 주차장별 실시간 빈자리는 아직 공개되지 않습니다. 이 두 가지가 공개되면 방문객을 빈 주차장으로 바로 안내하고, 만차로 인한 불편을 숫자로 관리할 수 있습니다.</p></div>`;
+  <p class="muted"><b>데이터 개선 제안</b> · 만차 때문에 들어오지 못하고 돌아간 차량 수와 주차장별 실시간 빈자리는 아직 공개되지 않습니다. 이 두 가지가 공개되면 방문객을 빈 주차장으로 바로 안내하고, 만차로 인한 불편을 숫자로 관리할 수 있습니다.</p><p class="muted"><b>집계 기준 공개 요청</b> · 실시간 주차 합계(북2·동2·남2문)가 정원 2,200대보다 많게 집계되는 날이 있습니다. 2026-11-29에는 14:45에 2,220대로 정원을 넘었고 16:50에 3,212대까지 집계됐습니다. 합계에 포함되는 주차장과 주차장별 정원, 집계 방식(승하차·임시 주차 포함 여부)을 공개해 주시면 남은 자리를 정확하게 안내할 수 있습니다.</p></div>`;
 }
 
 // ---------- 예보 검증: 실측(10분마다 자동 기록)과 예보 비교 ----------

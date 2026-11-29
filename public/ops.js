@@ -162,7 +162,7 @@ function judge(date) {
     const r = pk.parked / PARK_CAP, rate = parkRate();
     const lv = r >= 1 ? 3 : r >= 0.9 ? 2 : 1;
     ind.push({ k: '주차장', traffic: true, lv, val: `${fmt(pk.parked)}대 / 정원 ${fmt(PARK_CAP)}대 (${Math.round(r * 100)}%)${rate != null ? ` · 최근 1분에 ${rate >= 0 ? '+' : ''}${rate.toFixed(1)}대` : ''}`,
-      why: lv === 3 ? '정원을 넘었습니다. 통로·갓길 주차와 자리 찾는 차량이 늘어 보행자와 차가 섞입니다.' : lv === 2 ? '90% 이상 찼습니다. 곧 만차입니다.' : '여유가 있습니다.',
+      why: lv === 3 ? '기관 집계 대수가 정원(2,200대)보다 많습니다. 정원을 넘는 이유(집계 기준)는 기관 자료로 확인되지 않았습니다.' : lv === 2 ? '90% 이상 찼습니다. 곧 만차입니다.' : '여유가 있습니다.',
       src: '한국체육산업개발 실시간 주차현황(1분)' });
   }
   if (isToday && PEOPLE && PEOPLE.level) {
@@ -205,7 +205,7 @@ function buildingStatus(date) {
     const exitLv = big || coBig ? 3 : mid ? 2 : 1;
     if (!isToday) { phase = `${hm(e.st)}~${hm(e.end)}`; lv = exitLv; why = `퇴장(${hm(e.end)}) 기준 예상 단계입니다.`; }
     else if (n < e.st - 60) { phase = `예정 ${hm(e.st)} 시작`; lv = 1; why = `입장은 ${hm(e.st - 60)}부터 몰립니다.`; }
-    else if (n < e.st) { phase = '입장 중'; lv = big ? 2 : 1; why = big ? '관객 1만 명 이상이 입장 중입니다. 역·출입구 동선을 관리합니다.' : '입장 중입니다.'; }
+    else if (n < e.st) { phase = '입장 중'; lv = big ? 2 : 1; why = big ? '관객 1만 명 이상 공연의 입장 시간입니다.' : '입장 시간입니다.'; }
     else if (n < e.end) {
       const left = e.end - n;
       phase = `공연 중 · ${hm(e.end)} 종료`;
@@ -240,11 +240,11 @@ function overviewHtml(J) {
   const rows = BS.map((b) => {
     const e = b.e, v = b.v, need = [];
     const occ = b.occ;
-    if (occ != null && occ >= 0.9) need.push(`<b>거의 매진(${Math.round(occ * 100)}%)</b> — 입구·화장실·매점 줄이 길고 퇴장에 시간이 걸립니다.`);
-    else if (occ != null && occ >= 0.7) need.push(`수용의 ${Math.round(occ * 100)}% — 붐비는 공연입니다.`);
+    if (occ != null && occ >= 0.9) need.push(`<b>좌석의 ${Math.round(occ * 100)}%</b>(관객 수 예상치 기준) — 거의 매진입니다.`);
+    else if (occ != null && occ >= 0.7) need.push(`좌석의 ${Math.round(occ * 100)}%(관객 수 예상치 기준)입니다.`);
     if (b.co.length) need.push(`<b>${b.co.map((x) => x.v.id).join('·')}와 같은 시간(${hm(e.end)} 무렵)에 끝납니다</b> — 두 곳 관객 약 ${fmt(b.coAud)}명이 동시에 나오므로 퇴장 시간을 나눠야 합니다.`);
     if (e.aud >= BIG) { const ns = nearSt(v); need.push(`관객 1만 명 이상 — 가장 가까운 ${ns.s.id}(걸어서 ${ns.w}분)에 약 ${fmt(e.aud * share * 0.85)}명이 몰립니다. 다른 역으로 나눠 안내합니다.`); }
-    if (b.phase === '입장 중') need.push('지금 입장 중 — 역에서 공연장까지 길이 붐빕니다.');
+    if (b.phase === '입장 중') need.push('지금 입장 시간입니다(시작 60분 전부터).');
     if (!need.length) need.push(b.phase === '종료' ? '공연이 끝났습니다.' : '특별한 관리가 필요 없습니다.');
     const pct = occ != null ? Math.min(100, Math.round(occ * 100)) : null;
     return `<tr class="l${b.lv}"><td><b>${v.id}</b><small>${v.seats ? `수용 ${fmt(v.seats)}석` : v.area ? `${fmt(v.area)}㎡` : '관람석 미입력'}</small></td>
