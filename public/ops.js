@@ -17,13 +17,16 @@ const store = {
 };
 async function getJ(u) { try { const r = await fetch(u, { signal: AbortSignal.timeout(8000) }); return r.ok ? await r.json() : null; } catch { return null; } }
 
+// 수용 인원: 올림픽공원 홈페이지 '공연장 안내'(2026-11 확인). 야외 공간은 좌석 대신 면적.
 const VENUES = [
-  { id: 'KSPO DOME', lat: 37.5192, lng: 127.1274, seats: 15000 },
-  { id: '티켓링크 라이브 아레나', lat: 37.5174, lng: 127.1262, seats: 6000 },
-  { id: '올림픽홀', lat: 37.5147, lng: 127.1275, seats: 3000 },
-  { id: '우리금융아트홀', lat: 37.5167, lng: 127.1250, seats: 1180 },
-  { id: 'K-아트홀', lat: 37.5134, lng: 127.1268, seats: 300 },
-  { id: '88잔디마당', lat: 37.5185, lng: 127.1230, seats: 10000 },
+  { id: 'KSPO DOME', lat: 37.5192, lng: 127.1274, seats: 15000, note: '15,000석(동시 수용 14,594명)' },
+  { id: '티켓링크 라이브 아레나', alias: ['핸드볼'], lat: 37.5174, lng: 127.1262, seats: 5003, note: '5,003석(이동석 2,100·고정석 2,903)' },
+  { id: '올림픽홀', lat: 37.5147, lng: 127.1275, seats: 3152, note: '고정 2,452석 + 스탠딩 700' },
+  { id: '우리금융아트홀', lat: 37.5167, lng: 127.1250, seats: 1184, note: '1,184석' },
+  { id: 'K-아트홀', lat: 37.5134, lng: 127.1268, seats: 500, note: '최대 500명' },
+  { id: '뮤즈라이브', lat: 37.5147, lng: 127.1275, seats: 237, note: '237석(올림픽홀 건물)' },
+  { id: '88잔디마당', alias: ['88잔디'], lat: 37.5185, lng: 127.1230, area: 33000, note: '잔디광장 약 33,000㎡' },
+  { id: '평화의광장', alias: ['평화의 광장'], lat: 37.5168, lng: 127.1148, area: 28000, note: '광장 약 28,000㎡' },
 ];
 // cap: 역이 1분에 들여보낼 수 있는 사람 수(추정). 방문객 화면과 같은 값.
 const STATIONS = [
@@ -51,9 +54,9 @@ let MODEL = null, EVENTS = [], LIVE = null, PEOPLE = null, LOG = null, SEL = nul
 const P = store.get('ops_param', { follow: 30, perStaff: 200 }); // 분산 안내를 따르는 비율(%), 요원 1명이 10분에 맡을 인원
 
 // ---------- 데이터 ----------
-function venueOf(name) { const n = String(name || ''); return VENUES.find((v) => n.includes(v.id)) || null; }
+function venueOf(name) { const n = String(name || ''); return VENUES.find((v) => n.includes(v.id) || (v.alias || []).some((a) => n.includes(a))) || null; }
 function eventsOn(date) {
-  const list = EVENTS.filter((e) => e.date === date).map((e) => ({ ...e }));
+  const list = [...EVENTS, ...store.get('ops_plan', [])].filter((e) => e.date === date).map((e) => ({ ...e }));
   const key = (e) => `${(venueOf(e.venue) || {}).id || e.venue}|${e.start}`;
   const have = new Set(list.map(key));
   for (const e of (LIVE && LIVE.events) || []) {
@@ -65,8 +68,11 @@ function eventsOn(date) {
   const shows = LIVE && LIVE.parking && LIVE.parking.date === date ? LIVE.parking.shows || [] : [];
   return list.map((e) => {
     const s = shows.find((x) => (venueOf(x.venue) || {}).id === (venueOf(e.venue) || {}).id && x.start === e.start);
-    const end = s && s.end ? toMin(s.end) : toMin(e.start) + 150;
-    return { ...e, v: venueOf(e.venue), end, endOfficial: !!(s && s.end), aud: Number(e.audience || 0) };
+    const v = venueOf(e.venue), key = `${v ? v.id : e.venue}|${e.start}`;
+    const len = e.len || (s && s.end ? toMin(s.end) - toMin(e.start) : 150);
+    const shift = (store.get(`ops_shift_${date}`, {})[key]) || 0, audFix = store.get(`ops_aud_${date}`, {})[key];
+    const st = toMin(e.start) + shift;
+    return { ...e, v, key, st, len, end: st + len, shift, endOfficial: !!(s && s.end) || !!e.len, aud: Number(audFix != null ? audFix : e.audience || 0), audFixed: audFix != null };
   }).filter((e) => e.v).sort((a, b) => a.end - b.end);
 }
 // 종료 시각이 30분 안에 몰리는 공연을 한 묶음으로 본다(동시 퇴장)
@@ -351,7 +357,7 @@ function renderAll() {
   const date = $('#opsDate').value || todayStr();
   const J = judge(date);
   notifyIfUp(date, J);
-  renderStage(J); renderTodo(J, date); renderExit(J); renderStaff(J); renderMsg(J); renderTrend(date); renderLog(date); renderBasis();
+  renderStage(J); if (typeof renderBoard === 'function') renderBoard(date); renderTodo(J, date); renderExit(J); renderStaff(J); renderMsg(J); renderTrend(date); renderLog(date); renderBasis();
   const t = LIVE && (LIVE.parkingAt || LIVE.fetchedAt);
   $('#opsUpd').textContent = `${new Date().toTimeString().slice(0, 5)} 갱신${t ? ` · 주차 ${new Date(t).toTimeString().slice(0, 5)} 기준` : ''}`;
 }
