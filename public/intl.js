@@ -7,7 +7,7 @@
     en: {
       name: 'English', title: 'Olpark365 · Olympic Park Guide', sub: 'Concert-day guide for visitors from abroad',
       pick: 'Which show are you going to?', today: 'Today', none: 'No major shows scheduled.',
-      live: 'Parking now', liveSrc: 'Live data from KSPO&CO (park operator), gates N2·E2·S2',
+      live: 'Parking near the venues (all lots via N2·E2·S2 gates)', liveSrc: 'Live data from KSPO&CO (park operator), gates N2·E2·S2',
       cars: 'cars', left: 'spaces left (approx.)', fullAt: (t) => `Expected to be full around ${t}`, fullNow: 'Parking is full now',
       noFull: 'No full-parking forecast today',
       go: 'Getting there', subway: 'By subway (recommended)',
@@ -34,7 +34,7 @@
     ja: {
       name: '日本語', title: 'Olpark365 · オリンピック公園ガイド', sub: '海外からの来場者向け 公演日ガイド',
       pick: 'どの公演に行きますか？', today: '今日', none: '大型公演の予定はありません。',
-      live: '現在の駐車場', liveSrc: '韓国体育産業開発のリアルタイム情報（北2・東2・南2門）',
+      live: '会場周辺の駐車場（北2・東2・南2門の合計）', liveSrc: '韓国体育産業開発のリアルタイム情報（北2・東2・南2門）',
       cars: '台', left: '台分の空き（目安）', fullAt: (t) => `${t}ごろ満車の見込み`, fullNow: '現在、満車です',
       noFull: '今日は満車の予報はありません',
       go: '行き方', subway: '地下鉄（おすすめ）',
@@ -61,7 +61,7 @@
     zh: {
       name: '中文', title: 'Olpark365 · 奥林匹克公园指南', sub: '海外观众 演出日指南',
       pick: '您要去看哪场演出？', today: '今天', none: '没有大型演出安排。',
-      live: '当前停车场', liveSrc: '韩国体育产业开发 实时数据（北2·东2·南2门）',
+      live: '场馆周边停车场（北2·东2·南2门合计）', liveSrc: '韩国体育产业开发 实时数据（北2·东2·南2门）',
       cars: '辆', left: '个空位（约）', fullAt: (t) => `预计${t}左右停满`, fullNow: '停车场现已停满',
       noFull: '今天没有停满预报',
       go: '怎么去', subway: '地铁（推荐）',

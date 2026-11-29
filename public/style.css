@@ -77,7 +77,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:12px 0}
 .ctx{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:0;padding:12px 14px}
 .ctx .t1{font-size:1.25rem;font-weight:800;letter-spacing:-.01em;line-height:1.35;color:var(--ink)}
 .ctx .muted{font-size:.88rem;margin:3px 0 0;color:var(--mute)}
-.picker{margin-top:8px;margin-bottom:0}
+.picker{margin-top:8px;margin-bottom:0;scroll-margin-top:72px}
 #gSearch{width:100%;margin-bottom:10px}
 .pick{display:grid;gap:8px}
 .pick .sub{margin-top:6px;font-weight:600}
@@ -251,3 +251,9 @@ table.lots td small{display:block;color:var(--mute);font-size:.78rem}
 .live.mini[open] .mini2 u{display:none}
 .live.mini[open]>summary{border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}
 @media (max-width:400px){.clock .cd{display:none}.appbar{gap:6px;padding:12px}}
+
+.lv-where{font-size:.85rem;color:var(--mute);margin:2px 0 6px}
+.lv-sub{font-size:.85rem;color:var(--mute);margin-top:4px}
+.lv-re{margin-left:6px;font:inherit;font-size:.85rem;padding:4px 10px;border:1px solid var(--line,#cfd8e3);background:#eef4fb;color:#1d4f91;border-radius:6px;cursor:pointer}
+.lv-re:disabled{opacity:.6}
+.sp-ol{margin:6px 0 4px 1.2em;padding:0}.sp-ol li{margin:2px 0}
