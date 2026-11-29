@@ -126,6 +126,16 @@ function wxAdvice(date, h0, h1) {
   if (cold) tips.push('영하의 날씨가 예보되어 있습니다. 야외 대기 시간을 줄이도록 입장 시각에 맞춰 도착하세요.');
   return tips.map((t) => `<div class="safe">${t}</div>`).join('');
 }
+// 시작 시각이 60분 이내로 겹치는 공연은 함께 끝나 함께 나간다고 보고 묶는다
+function exitGroups(evs) {
+  const list = evs.filter((e) => !e.place).slice().sort((a, b) => toMin(a.start) - toMin(b.start));
+  const groups = [];
+  for (const e of list) {
+    const g = groups.find((g) => Math.abs(toMin(g[0].start) - toMin(e.start)) <= 60);
+    if (g) g.push(e); else groups.push([e]);
+  }
+  return groups.map((g) => ({ evs: g, aud: g.reduce((s, x) => s + Number(x.audience || 0), 0) }));
+}
 function exitWait(audience) {
   // 공연 뒤 한꺼번에 빠져나가는 차량 수 / 출구 처리량
   const cars = (MODEL.carsPer1000 * audience) / 1000;
@@ -157,9 +167,10 @@ function renderForecast() {
   if (fullH >= 0) html += `<p><b>${fullH}시 무렵 주차장이 거의 찰 것으로 예상됩니다.</b> 차를 가져오신다면 ${Math.max(fullH - 1, 0)}시 전에 도착하거나 지하철(5·8·9호선)을 이용하세요.</p>`;
   else if (lv.cls >= 3) html += '<p>주차장이 붐빕니다. 가능하면 지하철을 이용하세요.</p>';
   else html += '<p>주차에 큰 어려움은 없을 것으로 보입니다.</p>';
-  for (const e of evs) {
-    const w = exitWait(e.audience);
-    if (w.clearMin >= 15) html += `<p>${e.title} 끝난 뒤 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나가 <b>출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분</b> 걸릴 수 있습니다.</p>`;
+  for (const g of exitGroups(evs)) {
+    const w = exitWait(g.aud);
+    const names = g.evs.map((x) => (placeOf(x.venue) || {}).id || x.venue).join('·');
+    if (w.clearMin >= 15) html += `<p>${names} 공연이 끝난 뒤 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나가 <b>출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분</b> 걸릴 수 있습니다.</p>`;
   }
   const wxs = wxText(date, isToday ? nowH : peakH); if (wxs) html += `<p class="muted">${wxs}</p>`; html += wxAdvice(date, 9, 21);
   $('#fSummary').innerHTML = html;
@@ -238,7 +249,7 @@ function renderAdmin() {
   const rows = days.map((d) => {
     const { ratio, evs } = predictDay(d);
     const peak = Math.max(...ratio), peakH = ratio.indexOf(peak);
-    const aud = evs.reduce((s, e) => s + Number(e.audience), 0);
+    const aud = Math.max(0, ...exitGroups(evs).map((g) => g.aud)); // 한꺼번에 나가는 가장 큰 묶음
     const w = exitWait(aud);
     const lv = levelOf(peak);
     const acts = [];
@@ -337,7 +348,9 @@ function lotAdvice(v, ratioAt) {
   const busyMain = mainKey && H[mainKey].full >= 35;
   const out = [];
   out.push(`가장 가까운 주차장은 <b>${main}</b>${v.lotCars ? `(${v.lotCars}대)` : ''}입니다. ${v.gates ? `<b>${v.gates[0]}</b>으로 들어오세요.` : ''}${v.lotWalk ? ` 주차 후 걸어서 ${v.lotWalk}입니다.` : ''}`);
-  if (busyMain && ratioAt >= 0.7) out.push(`${main} 주차장은 기관 혼잡도 기록에서 만차가 자주 나온 곳입니다(기록의 ${H[mainKey].full}%). 만차 안내가 보이면 기다리지 말고 <b>P1 주차장(562대, 남2문·동2문 쪽)</b>으로 가세요. 공연장까지 걸어서 3~4분 더 걸립니다.`);
+  const p1 = (PL && PL.places || []).find((x) => x.id === 'K-아트홀');
+  const p1Walk = p1 && v.lat ? walkMin(distM(p1, v)) : null;
+  if (busyMain && ratioAt >= 0.7 && !main.startsWith('P1')) out.push(`${main} 주차장은 기관 혼잡도 기록에서 만차가 자주 나온 곳입니다(기록의 ${H[mainKey].full}%). 만차 안내가 보이면 기다리지 말고 <b>P1 주차장(562대, K-아트홀 옆)</b>으로 가세요.${p1Walk ? ` P1에서 공연장까지 걸어서 약 ${p1Walk}분 걸리니 그만큼 일찍 오세요.` : ''}`);
   return out;
 }
 
@@ -383,9 +396,9 @@ function guideGo(e, v) {
       items = [`지금 위치에서 ${g.id}까지 약 ${walkMin(distM(G.pos, g))}분, ${g.id}에서 ${v.id}까지 약 ${walkMin(distM(g, v))}분입니다.`];
       if (distM(G.pos, v) > 3000) notes.push('<div class="warn">지금 위치가 3km 넘게 떨어져 있습니다. 대중교통을 함께 이용하는 편이 빠릅니다.</div>');
     } else {
-      const g = (v.gates || [])[0] || PLACES.gates.map((x) => ({ ...x, d: distM(x, v) })).sort((a, b) => a.d - b.d)[0].id;
-      head = `<b>${g}</b>으로 들어오세요`;
-      items = ['아래 [내 위치 사용하기]를 누르면 지금 위치에서 가장 빠른 출입문을 알려 드립니다.'];
+      const g = PLACES.gates.map((x) => ({ ...x, d: distM(x, v) })).sort((a, b) => a.d - b.d)[0];
+      head = `<b>${g.id}</b>으로 들어오세요`;
+      items = [`${g.id}에서 ${v.id}까지 걸어서 약 ${walkMin(g.d)}분입니다. 아래 [내 위치 사용하기]를 누르면 지금 위치에서 가장 빠른 출입문을 알려 드립니다.`];
     }
     if (!e.place) items.push(`공연 시작 30분 전부터 공연장 앞이 붐빕니다. ${hm(start - 60)} 전에 도착하면 여유 있습니다.`);
     if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
@@ -416,11 +429,12 @@ function guideHome(e, v) {
   } else if (G.mode === 'transit') {
     const plan = homePlan(v, Math.max(aud, 500));
     const best = plan.opts[0];
-    head = `<b>${best.s.id}</b>(${best.s.lines})로 가세요 · 총 약 <b>${best.total}분</b>`;
+    const wt = (m) => (m <= 1 ? '대기 거의 없음' : `대기 약 ${m}분`);
+    head = `<b>${best.s.id}</b>으로 가세요(${best.s.lines}) · 총 약 <b>${best.total}분</b>`;
     items = [
-      `${best.s.id}까지 걸어서 ${best.s.walk}분, 대기 약 ${best.wait}분이 예상됩니다.`,
-      ...(e.place ? [] : [`모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다.`]),
-      ...plan.opts.slice(1).map((o) => `다른 길: ${o.s.id}(${o.s.lines}) 걸어서 ${o.s.walk}분 + 대기 약 ${o.wait}분 = 약 ${o.total}분`),
+      `${best.s.id}까지 걸어서 ${best.s.walk}분, ${wt(best.wait)}이 예상됩니다.`,
+      ...(!e.place && plan.naiveWait - best.wait >= 5 ? [`모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다. 다른 역도 함께 이용하면 더 빠릅니다.`] : []),
+      ...plan.opts.slice(1).map((o) => `다른 길: ${o.s.id}(${o.s.lines}) 걸어서 ${o.s.walk}분 + ${wt(o.wait)} = 약 ${o.total}분`),
       '사람이 많은 계단·에스컬레이터 앞에서는 멈추지 말고 안내 요원의 지시를 따르세요.',
     ];
   } else {
