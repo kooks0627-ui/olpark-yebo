@@ -26,19 +26,18 @@
 
 <!-- 1. 예보 -->
 <section id="guide" class="panel on">
+  <div id="gLive"></div>
   <div class="card ctx">
     <div id="gCtx"></div>
     <button id="gChange" class="btn small">바꾸기</button>
   </div>
   <div id="gPicker" class="card" hidden>
-    <h3>보는 공연</h3>
-    <div class="row"><input type="date" id="gDate"></div>
+    <input id="gSearch" type="search" placeholder="공연 이름이나 건물 이름 (예: 조용필, 수영장)" autocomplete="off">
     <div id="gEvents" class="pick"></div>
-    <h3 style="margin-top:14px">지금 상황</h3>
-    <div class="pick two">
-      <button class="pbtn" data-sit="go"><b>공연 보러 가는 중</b></button>
-      <button class="pbtn" data-sit="home"><b>공연 끝, 집에 가요</b></button>
-    </div>
+  </div>
+  <div id="gSitRow" class="pick two sit">
+    <button class="pbtn" data-sit="go"><b>공연 보러 가는 중</b></button>
+    <button class="pbtn" data-sit="home"><b>공연 끝, 집에 가요</b></button>
   </div>
   <div class="pick three modes">
     <button class="pbtn" data-mode="car"><b>자가용</b></button>
@@ -46,7 +45,11 @@
     <button class="pbtn" data-mode="walk"><b>도보</b></button>
   </div>
   <div id="gOut"></div>
-  <div class="row"><button id="gLoc" class="btn">내 위치 사용하기</button><span id="gLocMsg" class="muted">위치는 이 휴대폰 안에서만 씁니다.</span></div>
+  <div class="row tools">
+    <button id="gEasy" class="chip">휠체어·유모차 안내</button>
+    <button id="gLoc" class="chip">내 위치 사용하기</button>
+    <span id="gLocMsg" class="muted">위치는 이 휴대폰 안에서만 씁니다.</span>
+  </div>
 </section>
 
 <section id="forecast" class="panel">

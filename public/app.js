@@ -39,6 +39,8 @@ const levelOf = (r) => LEVELS.find((l) => r < l.max);
 
 let MODEL = null;
 let EVENTS = [];
+let PL = null;   // places.json (기관 공식 주차·시설 안내)
+let LIVE = null; // /api/live (실시간 주차대수·오늘 공연)
 
 // ---------- 거리 ----------
 function distM(a, b) {
@@ -50,10 +52,20 @@ function distM(a, b) {
 const walkMin = (m) => Math.max(1, Math.round((m * 1.3) / 75)); // 실제 길은 직선보다 약 1.3배, 분당 75m
 
 // ---------- 예측 ----------
-function eventsOn(date) {
-  const local = JSON.parse(localStorage.getItem('olpark_events') || '[]');
-  return [...EVENTS, ...local].filter((e) => e.date === date);
+function allEvents() {
+  let local = []; try { local = JSON.parse(localStorage.getItem('olpark_events') || '[]'); } catch {}
+  const list = [...EVENTS, ...local];
+  const key = (e) => `${e.date}|${(placeOf(e.venue) || {}).id || e.venue}`;
+  const have = new Set(list.map(key));
+  for (const e of (LIVE && LIVE.events) || []) {
+    if (have.has(key(e))) continue;
+    const p = placeOf(e.venue) || {};
+    list.push({ ...e, audience: Math.round((p.seats || 3000) * 0.9), src: '기관' });
+    have.add(key(e));
+  }
+  return list;
 }
+function eventsOn(date) { return allEvents().filter((e) => e.date === date); }
 function dayType(date) {
   const d = new Date(date + 'T00:00:00').getDay();
   return d === 0 || d === 6 || (MODEL.holidays || []).includes(date) ? 'we' : 'wd';
@@ -91,6 +103,11 @@ function predictDay(date) {
       const h = sh + (i - MODEL.effOffset);
       if (h >= 0 && h < 24) occ[h] += (v * e.audience) / 1000;
     });
+  }
+  if (LIVE && LIVE.parking && LIVE.parking.live && LIVE.parking.date === date && date === todayStr()) {
+    const nowH = new Date().getHours();
+    const k = LIVE.parking.live.parked / Math.max(occ[nowH], 1);
+    for (let h = nowH; h < 24; h++) occ[h] *= 1 + (k - 1) * Math.exp(-(h - nowH) / 3);
   }
   return { occ, ratio: occ.map((o) => o / MODEL.cap), evs };
 }
@@ -174,7 +191,7 @@ function homePlan(v, aud) {
 // ---------- 4. 물어보기 ----------
 function contextText() {
   const t = todayStr();
-  const upcoming = [...EVENTS, ...JSON.parse(localStorage.getItem('olpark_events') || '[]')].filter((e) => e.date >= t).slice(0, 12);
+  const upcoming = allEvents().filter((e) => e.date >= t).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start)).slice(0, 12);
   const lines = upcoming.map((e) => {
     const { ratio } = predictDay(e.date);
     const peakH = ratio.indexOf(Math.max(...ratio));
@@ -182,7 +199,10 @@ function contextText() {
     const w = exitWait(e.audience);
     return `${e.date} ${e.start} ${e.venue} ${e.title} 관람객약${e.audience}명 | 주차 최대혼잡 ${peakH}시(${levelOf(ratio[peakH]).name})${fullH >= 0 ? `, ${fullH}시 무렵 만차 위험` : ''} | 출차 평균${w.avgWait}분 최대${w.clearMin}분`;
   });
-  return `오늘: ${t}\n다가오는 공연과 예보:\n${lines.join('\n') || '등록된 공연 없음'}\n지하철: 올림픽공원역(5·9호선), 한성백제역(9호선), 몽촌토성역(8호선)\n주차요금: 소형 10분당 600원(일 최대 20,000원), 10분 이내 출차 무료\n공원 출입: 도보 05:00~22:00, 차량 06:00~22:00`;
+  const I = PL ? PL.info : {};
+  const live = LIVE && LIVE.parking && LIVE.parking.live ? `실시간 주차(동2·남2·북2문): ${LIVE.parking.live.parked}/${LIVE.parking.live.capacity}대\n` : '';
+  const venues = PL ? PL.places.map((p) => `${p.id}: 가까운 주차장 ${p.lot}${p.lotCars ? ` ${p.lotCars}대` : ''}, 출입문 ${p.gates.join('/')}`).join('\n') : '';
+  return `${live}공식 안내: 요금 ${I.fee}\n휠체어: ${I.wheelchair}\n이용시간: ${I.hours}\n지하철: ${I.subway}\n분실물: ${I.lost}\n화장실: ${I.toilet}\n시설별 주차장:\n${venues}\n오늘: ${t}\n다가오는 공연과 예보:\n${lines.join('\n') || '등록된 공연 없음'}\n지하철: 올림픽공원역(5·9호선), 한성백제역(9호선), 몽촌토성역(8호선)\n주차요금: 소형 10분당 600원(일 최대 20,000원), 10분 이내 출차 무료\n공원 출입: 도보 05:00~22:00, 차량 06:00~22:00`;
 }
 async function ask(q) {
   const log = $('#chatLog');
@@ -203,7 +223,7 @@ async function ask(q) {
 }
 function localAnswer(q) {
   const t = todayStr();
-  const up = [...EVENTS].filter((e) => e.date >= t);
+  const up = allEvents().filter((e) => e.date >= t).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start));
   if (/공연|일정|주말/.test(q)) return up.length ? '다가오는 공연입니다.\n' + up.slice(0, 5).map((e) => `· ${e.date} ${e.start} ${e.venue} ${e.title}`).join('\n') : '등록된 공연이 없습니다.';
   if (/역|귀가|지하철/.test(q)) return "공연이 끝나면 올림픽공원역이 가장 붐빕니다. 한성백제역(9호선)이나 몽촌토성역(8호선)까지 20분 정도 걸으면 대기 없이 탈 수 있습니다. '귀가 안내' 탭에서 자세히 볼 수 있습니다.";
   if (/주차|차/.test(q)) return "대형 공연 날은 공연 시작 2~3시간 전부터 주차장이 빠르게 찹니다. '예보' 탭에서 날짜를 고르면 시간대별 혼잡을 볼 수 있습니다.";
@@ -213,7 +233,7 @@ function localAnswer(q) {
 // ---------- 5. 기관용 ----------
 function renderAdmin() {
   const from = $('#aFrom').value, to = $('#aTo').value;
-  const all = [...EVENTS, ...JSON.parse(localStorage.getItem('olpark_events') || '[]')].filter((e) => e.date >= from && e.date <= to).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const all = allEvents().filter((e) => e.date >= from && e.date <= to).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const days = [...new Set(all.map((e) => e.date))];
   const rows = days.map((d) => {
     const { ratio, evs } = predictDay(d);
@@ -250,103 +270,158 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 const hm = (mins) => `${pad(Math.floor(((mins % 1440) + 1440) % 1440 / 60))}:${pad(((mins % 60) + 60) % 60)}`;
 const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const SHOW_LEN = 150; // 공연 길이(분) 기본값
-const venueOf = (e) => PLACES.venues.find((v) => v.id === e.venue) || PLACES.venues[0];
+const placeOf = (name) => (PL ? PL.places : []).find((p) => p.id === name || (p.alias || []).includes(name)) || PLACES.venues.find((v) => v.id === name);
+const venueOf = (e) => placeOf(e.venue) || PLACES.venues[0];
+function endOf(e) {
+  // 기관 '주차장 예상 이용률' 화면의 공연 종료 시각이 있으면 그 값을 쓴다
+  const s = LIVE && LIVE.parking && LIVE.parking.date === e.date ? LIVE.parking.shows.find((x) => placeOf(x.venue) === venueOf(e) && x.start === e.start) : null;
+  if (s && s.end) return { min: toMin(s.end), official: true };
+  return { min: toMin(e.start) + SHOW_LEN, official: false };
+}
 const evKey = (e) => `${e.date}|${e.start}|${e.venue}`;
 
 function guideEvents(date) {
   return eventsOn(date).sort((a, b) => a.start.localeCompare(b.start));
 }
+const LOT_GATE = (lot) => { const L = PL ? PL.lotsByGate : {}; return Object.keys(L).find((g) => L[g].some((x) => String(lot).includes(x))); };
+function liveText() {
+  const p = LIVE && LIVE.parking;
+  if (!p || !p.live || p.date !== todayStr()) return '';
+  const r = p.live.parked / p.live.capacity, lv = levelOf(r);
+  return `<div class="live"><span class="dot"></span><b>지금 주차장</b> 동2·남2·북2문 ${p.live.parked.toLocaleString()} / ${p.live.capacity.toLocaleString()}대 <span class="badge b${lv.cls}">${lv.name}</span><small>기관 실시간 정보 · ${new Date(LIVE.fetchedAt).toTimeString().slice(0, 5)} 기준</small></div>`;
+}
+function searchItems(q) {
+  q = q.trim().toLowerCase();
+  const t = todayStr();
+  const evs = allEvents().filter((e) => e.date >= t).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start));
+  const places = PL ? PL.places : [];
+  const m = (s) => String(s || '').toLowerCase().includes(q);
+  return {
+    evs: (q ? evs.filter((e) => m(e.title) || m(e.venue) || (placeOf(e.venue) && (placeOf(e.venue).alias || []).some(m))) : evs).slice(0, 8),
+    places: (q ? places.filter((p) => m(p.id) || (p.alias || []).some(m) || m(p.type)) : places.filter((p) => p.type !== '공연장')).slice(0, 8),
+  };
+}
 function renderGuidePicks() {
-  const date = $('#gDate').value;
-  const evs = guideEvents(date);
-  $('#gEvents').innerHTML = evs.length
-    ? evs.map((e, i) => `<button class="pbtn ${G.ev && evKey(G.ev) === evKey(e) ? 'on' : ''}" data-i="${i}"><b>${e.start} ${e.venue}</b><small>${e.title}</small></button>`).join('')
-    : '<p class="muted">이 날짜에는 등록된 대형 공연이 없습니다. 다른 날짜를 골라 보세요.</p>';
-  $('#gEvents').querySelectorAll('.pbtn').forEach((b) => b.addEventListener('click', () => { G.ev = evs[+b.dataset.i]; if (!G.sit) G.sit = 'go'; saveGuide(); renderGuide(); }));
+  const q = $('#gSearch') ? $('#gSearch').value : '';
+  const { evs, places } = searchItems(q);
+  const today = guideEvents(todayStr());
+  const list = q ? evs : [...today, ...evs.filter((e) => e.date !== todayStr())].slice(0, 8);
+  $('#gEvents').innerHTML =
+    (list.length ? '<div class="sub">공연</div>' + list.map((e, i) => `<button class="pbtn row2 ${G.ev && evKey(G.ev) === evKey(e) ? 'on' : ''}" data-ev="${i}"><b>${e.date === todayStr() ? '오늘' : e.date.slice(5).replace('-', '/')} ${e.start} · ${(placeOf(e.venue) || {}).id || e.venue}</b><small>${e.title}</small></button>`).join('') : '') +
+    (places.length ? '<div class="sub">공연 없이 시설 이용</div>' + places.map((p, i) => `<button class="pbtn row2 ${G.ev && G.ev.place && G.ev.venue === p.id ? 'on' : ''}" data-pl="${i}"><b>${p.id}</b><small>${p.type} · 가까운 출입문 ${p.gates[0]}</small></button>`).join('') : '') +
+    (!list.length && !places.length ? '<p class="muted">찾는 공연이나 건물이 없습니다.</p>' : '');
+  $('#gEvents').querySelectorAll('[data-ev]').forEach((b) => b.addEventListener('click', () => { G.ev = list[+b.dataset.ev]; G.sit = G.sit || 'go'; $('#gPicker').hidden = true; saveGuide(); renderGuide(); }));
+  $('#gEvents').querySelectorAll('[data-pl]').forEach((b) => b.addEventListener('click', () => {
+    const p = places[+b.dataset.pl], now = new Date();
+    G.ev = { date: todayStr(), start: `${pad(now.getHours())}:00`, venue: p.id, title: `${p.type} 이용`, audience: 0, place: true };
+    G.sit = 'go'; $('#gPicker').hidden = true; saveGuide(); renderGuide();
+  }));
   document.querySelectorAll('[data-sit]').forEach((b) => b.classList.toggle('on', b.dataset.sit === G.sit));
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === G.mode));
-  const sitName = { go: '공연 보러 가는 중', home: '공연 끝, 집에 가는 길' }[G.sit] || '';
+  $('#gEasy').classList.toggle('on', !!G.easy);
+  const sitName = G.ev && G.ev.place ? { go: '가는 길', home: '집에 가는 길' }[G.sit] : { go: '공연 보러 가는 중', home: '공연 끝, 집에 가는 길' }[G.sit] || '';
   $('#gCtx').innerHTML = G.ev
-    ? `<div class="muted">${G.ev.date === todayStr() ? '오늘' : G.ev.date} · ${sitName}</div><div class="t1">${G.ev.start} ${G.ev.venue}</div><div class="muted">${G.ev.title}</div>`
-    : '<div class="t1">보는 공연을 골라 주세요</div><div class="muted">오른쪽 [바꾸기]를 누르세요</div>';
+    ? `<div class="muted">${G.ev.date === todayStr() ? '오늘' : G.ev.date} · ${sitName}</div><div class="t1">${G.ev.place ? '' : G.ev.start + ' '}${(placeOf(G.ev.venue) || {}).id || G.ev.venue}</div><div class="muted">${G.ev.title}</div>`
+    : '<div class="t1">어디에 가세요?</div><div class="muted">[바꾸기]를 눌러 공연이나 건물을 고르세요</div>';
+  $('#gSitRow').querySelectorAll('[data-sit]').forEach((b) => { b.querySelector('b').textContent = b.dataset.sit === 'go' ? (G.ev && G.ev.place ? '가는 길' : '공연 보러 가는 중') : (G.ev && G.ev.place ? '집에 가는 길' : '공연 끝, 집에 가요'); });
   if (!G.ev) $('#gPicker').hidden = false;
 }
-function saveGuide() { store.set('olpark_guide', { ev: G.ev && evKey(G.ev), sit: G.sit, mode: G.mode }); }
-
+function saveGuide() { store.set('olpark_guide', { ev: G.ev && !G.ev.place && evKey(G.ev), sit: G.sit, mode: G.mode, easy: G.easy }); }
 function stepsHtml(items) { return items.map((t, i) => `<div class="step"><span class="num">${i + 1}</span><div>${t}</div></div>`).join(''); }
 
+function lotAdvice(v, ratioAt) {
+  // 공연장 가까운 주차장과, 덜 차는 큰 주차장(P1, 562대)을 함께 안내
+  const H = PL ? PL.lotHist : {};
+  const main = v.lot || '';
+  const mainKey = Object.keys(H).find((k) => main.includes(k.replace(/[AB]$/, '')) || main.includes(k));
+  const busyMain = mainKey && H[mainKey].full >= 35;
+  const out = [];
+  out.push(`가장 가까운 주차장은 <b>${main}</b>${v.lotCars ? `(${v.lotCars}대)` : ''}입니다. ${v.gates ? `<b>${v.gates[0]}</b>으로 들어오세요.` : ''}${v.lotWalk ? ` 주차 후 걸어서 ${v.lotWalk}입니다.` : ''}`);
+  if (busyMain && ratioAt >= 0.7) out.push(`${main} 주차장은 기관 혼잡도 기록에서 만차가 자주 나온 곳입니다(기록의 ${H[mainKey].full}%). 만차 안내가 보이면 기다리지 말고 <b>P1 주차장(562대, 남2문·동2문 쪽)</b>으로 가세요. 공연장까지 걸어서 3~4분 더 걸립니다.`);
+  return out;
+}
+
 function guideGo(e, v) {
+  const I = PL ? PL.info : {};
   const start = toMin(e.start);
   const { ratio } = predictDay(e.date);
   const sh = Math.floor(start / 60);
-  const gate = PLACES.gates.map((g) => ({ ...g, d: distM(g, v) })).sort((a, b) => a.d - b.d)[0];
   const st = PLACES.stations.map((s) => ({ ...s, w: walkMin(distM(s, v)) })).sort((a, b) => a.w - b.w);
   const notes = [];
   let head = '', items = [];
+  const f = MODEL.flow;
   if (G.mode === 'car') {
     let fullH = -1;
-    for (let h = Math.max(sh - 6, 0); h <= sh; h++) if (ratio[h] >= 0.9) { fullH = h; break; }
-    const deadline = fullH >= 0 ? Math.min(fullH * 60 - 30, start - 60) : start - 60;
-    const lvAt = levelOf(ratio[Math.max(sh - 1, 0)]);
-    head = `늦어도 <b>${hm(deadline)}</b>까지 주차하세요`;
+    for (let h = Math.max(sh - 6, 0); h <= Math.min(sh, 23); h++) if (ratio[h] >= 0.9) { fullH = h; break; }
+    const arriveBy = e.place ? null : (fullH >= 0 ? Math.min(fullH * 60 - 30, start + f.in50Min) : start + f.in50Min);
+    const rNow = ratio[Math.max(sh - 1, 0)], lvAt = levelOf(rNow);
+    head = e.place ? `지금 주차장 예상 <span class="badge b${levelOf(ratio[sh]).cls}">${levelOf(ratio[sh]).name}</span>` : `<b>${hm(arriveBy)}</b> 전에 주차하세요`;
     items = [
-      `공연 1시간 전(${hm(start - 60)}) 주차장 예상: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullH >= 0 ? ` · <b>${fullH}시 무렵 만차 위험</b>` : ''}`,
-      `${v.id}에서 가까운 <b>${gate.id}</b> 쪽 주차장을 이용하세요. 내려서 걸어서 약 ${walkMin(gate.d)}분입니다.`,
-      `주차요금은 소형 10분당 600원, 하루 최대 20,000원입니다.`,
-      `공연이 끝난 뒤 출차가 오래 걸립니다(이 화면에서 '공연 끝, 집에 가요'를 누르면 미리 볼 수 있습니다).`,
+      ...(e.place ? [] : [`2025년 기록으로 공연 날 추가로 들어오는 차의 절반이 공연 ${fmtOff(f.in50Min)}까지 들어오고, 시작 직전에 가장 몰립니다. 공연 1시간 전 주차장 예상: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullH >= 0 ? ` · <b>${fullH}시 무렵 만차 위험</b>` : ''}`]),
+      ...lotAdvice(v, rNow),
+      `주차요금: ${I.fee || '소형 10분당 600원'}`,
     ];
-    if (fullH >= 0 && fullH * 60 <= start - 60) notes.push('<div class="warn">이날은 공연 시작 전에 주차장이 찰 위험이 큽니다. 가능하면 대중교통을 이용하세요.</div>');
+    if (G.easy) items.unshift(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
+    if (!e.place && fullH >= 0 && fullH * 60 <= start - 60) notes.push('<div class="warn">이날은 공연 시작 전에 주차장이 찰 위험이 큽니다. 기관도 대형 행사 날에는 대중교통 이용을 권합니다.</div>');
   } else if (G.mode === 'transit') {
     const s0 = st[0];
     head = `<b>${s0.id}</b>(${s0.lines})에서 내리세요`;
+    const gate = (v.gates || [])[0];
+    const bus = I.busByGate && gate ? I.busByGate[gate] : null;
     items = [
-      `${s0.id}에서 ${v.id}까지 걸어서 약 ${s0.w}분입니다.${v.id === 'KSPO DOME' && s0.id === '올림픽공원역' ? ' 4번 출구로 나가면 가깝습니다.' : ''}`,
-      `공연 시작 직전에는 역과 입구가 가장 붐빕니다. <b>${hm(start - 60)} 전</b>에 도착하면 여유 있게 입장할 수 있습니다.`,
+      `${s0.id} <b>${({ '올림픽공원역': '3번', '한성백제역': '2번', '몽촌토성역': '1번' })[s0.id]} 출구</b>로 나와 ${v.id}까지 걸어서 약 ${s0.w}분입니다.`,
+      ...(e.place ? [] : [`공연 시작 직전에는 역과 입구가 가장 붐빕니다. <b>${hm(start - 60)} 전</b>에 도착하면 여유 있게 입장할 수 있습니다.`]),
+      ...(bus ? [`버스는 ${gate} 정류장: ${bus}`] : []),
       `다른 역: ${st.slice(1).map((s) => `${s.id}(${s.lines}) 걸어서 ${s.w}분`).join(', ')}`,
     ];
+    if (G.easy) items.push('<b>휠체어·유모차</b>: 올림픽공원역 쪽에서는 그래피티의 벽 주차장 안 경사로로 만남의광장까지 갈 수 있습니다(기관 안내).');
   } else {
     if (G.pos) {
       const g = PLACES.gates.map((x) => ({ ...x, t: distM(G.pos, x) + distM(x, v) })).sort((a, b) => a.t - b.t)[0];
       const total = walkMin(distM(G.pos, g) + distM(g, v));
       head = `<b>${g.id}</b>으로 들어가면 ${v.id}까지 약 <b>${total}분</b>`;
       items = [`지금 위치에서 ${g.id}까지 약 ${walkMin(distM(G.pos, g))}분, ${g.id}에서 ${v.id}까지 약 ${walkMin(distM(g, v))}분입니다.`];
-      if (distM(G.pos, v) > 3000) notes.push('<div class="warn">지금 위치가 공연장에서 3km 넘게 떨어져 있습니다. 대중교통을 함께 이용하는 편이 빠릅니다.</div>');
+      if (distM(G.pos, v) > 3000) notes.push('<div class="warn">지금 위치가 3km 넘게 떨어져 있습니다. 대중교통을 함께 이용하는 편이 빠릅니다.</div>');
     } else {
-      head = `${v.id}에서 가장 가까운 출입문은 <b>${gate.id}</b>입니다`;
-      items = [`위쪽 [내 위치 사용하기]를 누르면 지금 위치에서 가장 빠른 출입문을 알려 드립니다.`];
+      const g = (v.gates || [])[0] || PLACES.gates.map((x) => ({ ...x, d: distM(x, v) })).sort((a, b) => a.d - b.d)[0].id;
+      head = `<b>${g}</b>으로 들어오세요`;
+      items = ['아래 [내 위치 사용하기]를 누르면 지금 위치에서 가장 빠른 출입문을 알려 드립니다.'];
     }
-    items.push(`공연 시작 30분 전부터 공연장 앞 인파가 몰립니다. ${hm(start - 60)} 전에 도착하면 여유 있습니다.`);
+    if (!e.place) items.push(`공연 시작 30분 전부터 공연장 앞이 붐빕니다. ${hm(start - 60)} 전에 도착하면 여유 있습니다.`);
+    if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
   }
   return { head, items, notes };
 }
 
 function guideHome(e, v) {
-  const end = toMin(e.start) + SHOW_LEN;
+  const I = PL ? PL.info : {};
+  const E = endOf(e), end = E.min;
   const notes = [];
-  // 비슷한 시간에 끝나는 다른 공연 관람객도 함께 몰린다
-  const same = eventsOn(e.date).filter((x) => Math.abs(toMin(x.start) - toMin(e.start)) <= 60);
-  const aud = same.reduce((s, x) => s + Number(x.audience), 0);
-  if (same.length > 1) notes.push(`<div class="warn">같은 시간대에 ${same.filter((x) => evKey(x) !== evKey(e)).map((x) => x.venue).join(', ')} 공연도 끝나 약 ${aud.toLocaleString()}명이 함께 나옵니다.</div>`);
+  const same = e.place ? [] : eventsOn(e.date).filter((x) => Math.abs(toMin(x.start) - toMin(e.start)) <= 60);
+  const aud = same.reduce((s, x) => s + Number(x.audience || 0), 0);
+  if (same.length > 1) notes.push(`<div class="warn">같은 시간대에 ${same.filter((x) => evKey(x) !== evKey(e)).map((x) => (placeOf(x.venue) || {}).id || x.venue).join(', ')} 공연도 끝나 약 ${aud.toLocaleString()}명이 함께 나옵니다.</div>`);
   let head = '', items = [];
   if (G.mode === 'car') {
     const w = exitWait(aud);
     const after30 = Math.max(w.clearMin - 30, 0);
-    head = after30 < w.clearMin * 0.5 ? `<b>30분 쉬었다가</b> 출차하세요` : '바로 출차해도 괜찮습니다';
-    items = [
+    head = e.place || w.clearMin < 20 ? '바로 출차해도 괜찮습니다' : `<b>${hm(end + 30)}</b> 이후 출차하세요`;
+    items = e.place ? [] : [
       `공연 직후 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나갑니다. 바로 나가면 출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분 걸립니다.`,
-      `${hm(end + 30)} 이후에 나가면 대기가 약 ${Math.round(after30 / 2)}분으로 줄어듭니다. 그동안 공원에서 쉬거나 식사를 하세요.`,
-      '2025년 기록으로는 공연 날 차량의 대부분이 북2문·동2문으로 드나들었습니다. 내비게이션이 허용하면 남2문 쪽 출구가 덜 붐빕니다.',
-      '주차장 안은 사람과 차가 섞입니다. 출차 중에는 보행자를 먼저 살피세요.',
+      `30분 뒤에 나가면 대기가 약 ${Math.round(after30 / 2)}분으로 줄어듭니다. 그동안 공원에서 쉬거나 식사를 하세요.`,
     ];
+    const go = MODEL.gateOut || {};
+    const q = Object.entries(go).filter(([k]) => ['북2문', '동2문', '남2문'].includes(k)).sort((a, b) => a[1] - b[1]);
+    if (q.length) items.push(`2025년 공연 날 출차의 ${go['동2문']}%가 동2문으로 몰렸습니다. 주차한 곳에서 갈 수 있다면 <b>${q[0][0]}</b>(${q[0][1]}%)이 덜 붐빕니다.`);
+    items.push('주차장 안은 사람과 차가 섞입니다. 출차 중에는 보행자를 먼저 살피세요.');
   } else if (G.mode === 'transit') {
-    const plan = homePlan(v, aud);
+    const plan = homePlan(v, Math.max(aud, 500));
     const best = plan.opts[0];
     head = `<b>${best.s.id}</b>(${best.s.lines})로 가세요 · 총 약 <b>${best.total}분</b>`;
     items = [
       `${best.s.id}까지 걸어서 ${best.s.walk}분, 대기 약 ${best.wait}분이 예상됩니다.`,
-      `모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다.`,
+      ...(e.place ? [] : [`모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다.`]),
       ...plan.opts.slice(1).map((o) => `다른 길: ${o.s.id}(${o.s.lines}) 걸어서 ${o.s.walk}분 + 대기 약 ${o.wait}분 = 약 ${o.total}분`),
-      '사람이 많은 계단·에스컬레이터 앞에서는 멈추지 말고 안내 요원의 지시에 따르세요.',
+      '사람이 많은 계단·에스컬레이터 앞에서는 멈추지 말고 안내 요원의 지시를 따르세요.',
     ];
   } else {
     let g;
@@ -354,43 +429,45 @@ function guideHome(e, v) {
     else g = PLACES.gates.map((x) => ({ ...x, t: distM(v, x) })).sort((a, b) => a.t - b.t)[0];
     head = `<b>${g.id}</b>으로 나가세요`;
     items = [
-      `${v.id}에서 ${g.id}까지 걸어서 약 ${walkMin(distM(v, g))}분입니다.${G.pos ? ` 지금 위치 기준으로 가장 빠른 출입문입니다.` : ' [내 위치 사용하기]를 누르면 집 방향에 맞는 출입문을 알려 드립니다.'}`,
-      '공원 안쪽은 밤 10시 이후 출입이 제한됩니다. 밝은 큰길과 광장 쪽 길로 이동하세요.',
-      '공연 직후 15분은 출입문 앞이 가장 붐빕니다. 인파가 줄어든 뒤 이동하면 더 안전합니다.',
+      `${v.id}에서 ${g.id}까지 걸어서 약 ${walkMin(distM(v, g))}분입니다.${G.pos ? ' 지금 위치 기준으로 가장 빠른 출입문입니다.' : ' [내 위치 사용하기]를 누르면 집 방향에 맞는 출입문을 알려 드립니다.'}`,
+      ...(e.place ? [] : ['공연 직후 15분은 출입문 앞이 가장 붐빕니다. 인파가 줄어든 뒤 이동하면 더 안전합니다.']),
     ];
   }
-  return { head, items, notes, end };
+  if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
+  if (end >= 21 * 60) items.push(I.hours || '');
+  items.push(I.lost || '');
+  return { head, items: items.filter(Boolean), notes, end, official: E.official };
 }
 
 function renderGuide() {
   renderGuidePicks();
+  $('#gLive').innerHTML = liveText();
   const out = $('#gOut');
   if (!G.ev || !G.sit) { out.innerHTML = ''; return; }
   if (!G.mode) { out.innerHTML = '<p class="muted" style="text-align:center">어떻게 이동하시나요? 위에서 하나만 누르세요.</p>'; return; }
   const e = G.ev, v = venueOf(e);
   const r = G.sit === 'go' ? guideGo(e, v) : guideHome(e, v);
   const modeName = { car: '자가용으로', transit: '대중교통으로', walk: '걸어서' }[G.mode];
-  const sub = G.sit === 'go' ? `${e.start} 시작 · ${modeName} 가는 길` : `${hm((r.end ?? 0))} 무렵 종료 예상 · ${modeName} 집에 가는 길`;
-  const hh = G.sit === 'go' ? Math.max(parseInt(e.start, 10) - 1, 0) : Math.min(Math.floor((r.end ?? 0) / 60), 23);
+  const sub = G.sit === 'go' ? `${e.place ? '' : e.start + ' 시작 · '}${modeName} 가는 길` : `${e.place ? '' : `${hm(r.end)} 종료${r.official ? '' : ' 예상'} · `}${modeName} 집에 가는 길`;
+  const hh = G.sit === 'go' ? Math.max(parseInt(e.start, 10) - (e.place ? 0 : 1), 0) : Math.min(Math.floor((r.end ?? 0) / 60), 23);
   const wx = wxText(e.date, hh);
   const adv = wxAdvice(e.date, Math.max(hh - 2, 0), Math.min(hh + 2, 23));
-  out.innerHTML = `<div class="card answer"><div class="muted">${e.venue} · ${e.title}<br>${sub}${wx ? '<br>' + wx : ''}</div><div class="big">${r.head}</div>${r.notes.join('')}${adv}${stepsHtml(r.items)}</div>
-  <p class="note">2025년 올림픽공원 입출차 기록과 공연 관람객 수로 계산한 예상값입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
+  out.innerHTML = `<div class="card answer"><div class="muted">${v.id}${e.place ? '' : ' · ' + e.title}<br>${sub}${wx ? '<br>' + wx : ''}</div><div class="big">${r.head}</div>${r.notes.join('')}${adv}${stepsHtml(r.items)}</div>
+  <p class="note">2025년 올림픽공원 입출차 기록, 기관 공개 정보(주차 안내·혼잡도 기록·실시간 주차대수)로 계산한 안내입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
 }
 
 function initGuide() {
   const t = todayStr();
-  $('#gDate').value = t;
   const saved = store.get('olpark_guide') || {};
   const evs = guideEvents(t);
-  G.ev = evs.find((e) => evKey(e) === saved.ev) || evs.slice().sort((x, y) => y.audience - x.audience)[0] || null;
-  G.mode = saved.mode || null;
-  $('#gChange').addEventListener('click', () => { $('#gPicker').hidden = !$('#gPicker').hidden; });
-  // 지금 시각으로 상황 미리 고르기: 공연 종료 30분 전부터는 귀가
+  G.ev = allEvents().find((e) => evKey(e) === saved.ev && e.date >= t) || evs.slice().sort((x, y) => y.audience - x.audience)[0] || null;
+  G.mode = saved.mode || null; G.easy = !!saved.easy;
   const now = new Date().getHours() * 60 + new Date().getMinutes();
-  if (G.ev) G.sit = now >= toMin(G.ev.start) + SHOW_LEN - 30 ? 'home' : 'go';
-  $('#gDate').addEventListener('change', () => { G.ev = null; renderGuide(); });
-  document.querySelectorAll('[data-sit]').forEach((b) => b.addEventListener('click', () => { G.sit = b.dataset.sit; $('#gPicker').hidden = true; saveGuide(); renderGuide(); }));
+  if (G.ev) G.sit = G.ev.date === t && now >= endOf(G.ev).min - 30 ? 'home' : 'go';
+  $('#gChange').addEventListener('click', () => { $('#gPicker').hidden = !$('#gPicker').hidden; if (!$('#gPicker').hidden) $('#gSearch').focus(); });
+  $('#gSearch').addEventListener('input', renderGuidePicks);
+  $('#gEasy').addEventListener('click', () => { G.easy = !G.easy; saveGuide(); renderGuide(); });
+  document.querySelectorAll('[data-sit]').forEach((b) => b.addEventListener('click', () => { G.sit = b.dataset.sit; saveGuide(); renderGuide(); }));
   document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { G.mode = b.dataset.mode; saveGuide(); renderGuide(); }));
   $('#gLoc').addEventListener('click', () => {
     if (!navigator.geolocation) { $('#gLocMsg').textContent = '이 브라우저에서는 위치 기능을 쓸 수 없습니다.'; return; }
@@ -403,7 +480,6 @@ function initGuide() {
   });
   renderGuide();
 }
-
 
 // ---------- 기관용 분석 (공연 관람객 흐름 · 날씨 · 출입문) ----------
 function lineChart(xs, series, opt) {
@@ -454,7 +530,8 @@ function renderAnalysis() {
 
 // ---------- 시작 ----------
 async function init() {
-  [MODEL, EVENTS] = await Promise.all([fetch('model.json').then((r) => r.json()), fetch('events.json').then((r) => r.json())]);
+  [MODEL, EVENTS, PL] = await Promise.all([fetch('model.json').then((r) => r.json()), fetch('events.json').then((r) => r.json()), fetch('places.json').then((r) => r.json())]);
+  try { LIVE = await (await fetch('/api/live', { signal: AbortSignal.timeout(6000) })).json(); } catch { LIVE = null; }
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === b.dataset.tab));
