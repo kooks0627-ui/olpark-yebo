@@ -213,9 +213,54 @@ function buildingStatus(date) {
       why = left <= 60 ? `${left}분 뒤 퇴장이 시작됩니다${co.length ? ` — ${co.map((x) => x.v.id).join('·')}와 함께 끝나 약 ${fmt(coAud)}명이 동시에 나옵니다` : ''}.` : `종료 60분 전(${hm(e.end - 60)})부터 주의, 30분 전(${hm(e.end - 30)})부터 ${STAGE[exitLv].name}로 오릅니다.`;
     } else if (n < e.end + 30) { phase = '퇴장 중'; lv = exitLv; why = `${co.length ? `${co.map((x) => x.v.id).join('·')}와 함께 약 ${fmt(coAud)}명이 나오는 중입니다.` : `약 ${fmt(e.aud)}명이 나오는 중입니다.`}`; }
     else { phase = '종료'; lv = 1; why = `${hm(e.end)}에 끝났습니다.`; }
+    if (!e.endOfficial && /퇴장|종료|공연 중/.test(phase)) why += ' (종료 시각은 시작 후 150분으로 추정)';
     out.push({ v, e, phase, lv, why, co, coAud, occ: v.seats ? e.aud / v.seats : null });
   }
   return out.sort((a, b) => b.lv - a.lv || b.e.aud - a.e.aud);
+}
+// ---------- 한눈에 보는 현황(누가 봐도 알 수 있게 문장으로) ----------
+function nearSt(v) { return STATIONS.map((s) => ({ s, w: walkMin(distM(v, s)) })).sort((a, b) => a.w - b.w)[0]; }
+function overviewHtml(J) {
+  const date = $('#opsDate').value || todayStr(), isToday = date === todayStr(), n = nowMin();
+  const evs = eventsOn(date);
+  if (!evs.length) return `<div class="card ov"><h3>한눈에 보는 현황</h3><p class="muted">이 날 등록된 공연이 없습니다.</p></div>`;
+  const share = (MODEL && MODEL.subwayShare) || 0.686;
+  // 1) 오늘의 고비: 종료 시각이 30분 안에 몰리는 묶음
+  const crunch = groupsOn(date).map((g) => {
+    const lv = g.aud >= BIG ? 3 : g.aud >= 3000 ? 2 : 1;
+    const ns = nearSt(g.list[0].v), st = Math.round(g.aud * share * 0.85);
+    const past = isToday && n > g.end + 30;
+    return { g, lv, ns, st, past };
+  });
+  const next = crunch.filter((c) => !c.past).sort((a, b) => b.lv - a.lv || a.g.end - b.g.end)[0];
+  const head = next ? `${next.lv >= 3 ? '가장 주의할 때' : '다음 퇴장'}: <b>${hm(next.g.end)}</b> ${next.g.list.map((e) => e.v.id).join(' · ')} ${next.g.list.length > 1 ? '동시 퇴장' : '퇴장'} — 약 <b>${fmt(next.g.aud)}명</b>이 한꺼번에 나옵니다${next.lv >= 3 ? ` <span class="badge b4">${hm(next.g.end - 30)}부터 위험</span>` : ''}` : '오늘 남은 퇴장 고비가 없습니다.';
+  const crunchRows = crunch.map((c) => `<li class="${c.past ? 'past' : ''}"><span class="tm">${hm(c.g.end)}</span><span class="badge b${STAGE[c.lv].cls}">${STAGE[c.lv].name}</span><span><b>${c.g.list.map((e) => e.v.id).join(' + ')}</b> ${c.g.list.length > 1 ? '동시 ' : ''}퇴장 약 ${fmt(c.g.aud)}명 → ${c.ns.s.id} 쪽으로 약 ${fmt(c.st)}명${c.past ? ' · 지남' : ''}</span></li>`).join('');
+  // 2) 건물별 한 줄: 무엇을, 몇 명 중 몇 명, 지금 어떤지, 무엇을 관리해야 하는지
+  const BS = J.BS || buildingStatus(date);
+  const rows = BS.map((b) => {
+    const e = b.e, v = b.v, need = [];
+    const occ = b.occ;
+    if (occ != null && occ >= 0.9) need.push(`<b>거의 매진(${Math.round(occ * 100)}%)</b> — 입구·화장실·매점 줄이 길고 퇴장에 시간이 걸립니다.`);
+    else if (occ != null && occ >= 0.7) need.push(`수용의 ${Math.round(occ * 100)}% — 붐비는 공연입니다.`);
+    if (b.co.length) need.push(`<b>${b.co.map((x) => x.v.id).join('·')}와 같은 시간(${hm(e.end)} 무렵)에 끝납니다</b> — 두 곳 관객 약 ${fmt(b.coAud)}명이 동시에 나오므로 퇴장 시간을 나눠야 합니다.`);
+    if (e.aud >= BIG) { const ns = nearSt(v); need.push(`관객 1만 명 이상 — 가장 가까운 ${ns.s.id}(걸어서 ${ns.w}분)에 약 ${fmt(e.aud * share * 0.85)}명이 몰립니다. 다른 역으로 나눠 안내합니다.`); }
+    if (b.phase === '입장 중') need.push('지금 입장 중 — 역에서 공연장까지 길이 붐빕니다.');
+    if (!need.length) need.push(b.phase === '종료' ? '공연이 끝났습니다.' : '특별한 관리가 필요 없습니다.');
+    const pct = occ != null ? Math.min(100, Math.round(occ * 100)) : null;
+    return `<tr class="l${b.lv}"><td><b>${v.id}</b><small>${v.seats ? `수용 ${fmt(v.seats)}석` : v.area ? `${fmt(v.area)}㎡` : '관람석 미입력'}</small></td>
+      <td><b>${hm(e.st)}~${hm(e.end)}</b><small>${e.title}</small></td>
+      <td><b>${fmt(e.aud)}명</b>${pct != null ? `<div class="occ"><i style="width:${pct}%" class="o${occ >= 0.9 ? 3 : occ >= 0.7 ? 2 : 1}"></i></div><small>수용의 ${Math.round(occ * 100)}%</small>` : ''}</td>
+      <td><b>${b.phase}</b><small>${b.why}</small></td>
+      <td>${need.map((x) => `<div class="need">${x}</div>`).join('')}</td>
+      <td><span class="badge b${STAGE[b.lv].cls}">${STAGE[b.lv].name}</span></td></tr>`;
+  }).join('');
+  const none = VENUES.filter((v) => !evs.some((e) => e.v.id === v.id)).map((v) => v.id);
+  return `<div class="card ov"><h3>한눈에 보는 현황 <small>${isToday ? `오늘 ${hm(n)} 기준` : date}</small></h3>
+    <div class="ov-head l${next ? next.lv : 1}">${head}</div>
+    <h4>오늘의 퇴장 고비</h4><ul class="crunch">${crunchRows}</ul>
+    <h4>건물별 현황</h4>
+    <table class="ops-t ovt"><thead><tr><th>건물</th><th>공연</th><th>관객</th><th>지금</th><th>관리가 필요한 점</th><th>지금 단계</th></tr></thead><tbody>${rows}</tbody></table>
+    ${none.length ? `<small class="ops-note">오늘 공연·경기가 없는 곳: ${none.join(', ')}</small>` : ''}</div>`;
 }
 function parkRate() {
   const pts = (LOG && LOG.points) || [];
@@ -238,12 +283,11 @@ function renderStage(J) {
   const hot = (J.BS || []).filter((b) => b.lv >= 2);
   const why = [hot.map((b) => `${b.v.id} ${STAGE[b.lv].name}(${b.phase})`).join(' · '), ...J.ind.filter((x) => x.k === '공원 안 인파' && x.lv >= 2).map((x) => `공원 인파 ${x.val.split(' · ')[0]}`)].filter(Boolean).join(' · ') || '모든 건물 여유';
   $('#opsStrip').innerHTML = `<button class="strip st${S.n}" data-go="now"><span class="badge b${S.cls}">인파 안전 ${S.n}단계 ${S.name}</span>${tName ? `<span class="badge b${STAGE[T.lv].cls} tb">${tName} ${T.val.match(/\((\d+%)\)/) ? T.val.match(/\((\d+%)\)/)[1] : ''}</span>` : ''}<span>${why}</span></button>
-  <div class="legend"><b>인파 안전 단계</b><span><i class="badge b1">1 여유</i>공연 중·예정·종료</span><span><i class="badge b3">2 주의</i>1만 명 이상 입장 중 · 종료 60분 전 · 3천 명 이상 퇴장 · 서울시 인파 '붐빔'</span><span><i class="badge b4">3 위험</i>1만 명 이상(함께 끝나는 건물 포함) 종료 30분 전~퇴장 30분</span><b class="lg2">주차·교통 경보</b><span>만차 임박 90% · 정원 초과 100% <small>(인파 단계와 별도)</small></span><small class="lgsrc">단계 이름·조치: 행정안전부 다중운집인파사고 안전관리 가이드라인 · 수치 기준: 올팍365 자체 기준(추정치 포함)</small></div>`;
+`;
   $('#opsStrip').querySelector('[data-go]').addEventListener('click', () => showPane('now'));
-  $('#opsStage').innerHTML = `<div class="card st st${S.n}"><div class="st-top"><span class="st-lbl">${J.isToday ? '지금 인파 안전 단계' : '이날 예상 최고 단계'}</span><span class="badge b${S.cls}">${S.n}단계 ${S.name}</span><button id="opsNoti" class="btn small">${'Notification' in window && Notification.permission === 'granted' ? '경보 알림 켜짐' : '단계가 오르면 알림 받기'}</button></div>
+  $('#opsStage').innerHTML = overviewHtml(J) + `<div class="legend"><b>인파 안전 단계</b><span><i class="badge b1">1 여유</i>공연 중·예정·종료</span><span><i class="badge b3">2 주의</i>1만 명 이상 입장 중 · 종료 60분 전 · 3천 명 이상 퇴장 · 서울시 인파 '붐빔'</span><span><i class="badge b4">3 위험</i>1만 명 이상(함께 끝나는 건물 포함) 종료 30분 전~퇴장 30분</span><b class="lg2">주차·교통 경보</b><span>만차 임박 90% · 정원 초과 100% <small>(인파 단계와 별도)</small></span><small class="lgsrc">단계 이름·조치: 행정안전부 다중운집인파사고 안전관리 가이드라인 · 수치 기준: 올팍365 자체 기준(추정치 포함)</small></div>` + `<div class="card st st${S.n}"><div class="st-top"><span class="st-lbl">${J.isToday ? '지금 인파 안전 단계' : '이날 예상 최고 단계'}</span><span class="badge b${S.cls}">${S.n}단계 ${S.name}</span><button id="opsNoti" class="btn small">${'Notification' in window && Notification.permission === 'granted' ? '경보 알림 켜짐' : '단계가 오르면 알림 받기'}</button></div>
     <p class="st-act">${act}</p>
     ${J.left.length > 1 ? `<div class="grp"><span>퇴장 묶음 고르기</span>${J.left.map((x) => `<button class="btn small ${J.g === x ? 'on' : ''}" data-g="${x.end}">${hm(x.end)} 종료 · ${x.list.map((e) => e.v.id).join('+')} · ${fmt(x.aud)}명</button>`).join('')}</div>` : ''}
-    ${J.BS && J.BS.length ? `<h4>건물별 상태</h4><div class="bgrid">${J.BS.map((b) => `<div class="bcard l${b.lv}"><div class="bc-h"><b>${b.v.id}</b><span class="badge b${STAGE[b.lv].cls}">${STAGE[b.lv].name}</span></div><div class="bc-p">${b.phase}</div><div class="bc-t">${b.e.title}</div><div class="bc-n">관객 약 ${fmt(b.e.aud)}명${b.occ != null ? ` · 수용의 ${Math.round(b.occ * 100)}%` : ''}</div><small>${b.why}</small></div>`).join('')}</div>` : ''}
     <table class="ops-t"><thead><tr><th>인파 안전 지표</th><th>지금 값</th><th>판정</th></tr></thead><tbody>${J.ind.filter((x) => !x.traffic).map((x) => `<tr><td><b>${x.k}</b><small>${x.src}</small></td><td>${x.val}<small>${x.why}</small></td><td><span class="badge b${STAGE[x.lv].cls}">${STAGE[x.lv].name}</span></td></tr>`).join('') || '<tr><td colspan="3">오늘 판정할 실시간 자료가 아직 없습니다.</td></tr>'}</tbody></table>
     ${T ? `<table class="ops-t"><thead><tr><th>주차·교통 경보</th><th>지금 값</th><th>경보</th></tr></thead><tbody><tr><td><b>${T.k}</b><small>${T.src}</small></td><td>${T.val}<small>${T.why}${T.lv >= 2 ? ' 할 일: 북2·동2·남2문 진입 통제·우회 안내, 갓길 주차 단속 요청, 방문객 화면은 지하철 안내를 먼저 보여 줍니다.' : ''}</small></td><td>${T.lv >= 2 ? `<span class="badge b${STAGE[T.lv].cls}">${tName}</span>` : '<span class="badge b1">정상</span>'}</td></tr></tbody></table>` : ''}
     <small class="ops-note">인파 안전 단계는 사람이 몰리는 정도로만 정하고(지표 중 가장 높은 값), 주차는 별도 경보로 봅니다. 단계 이름과 조치: 행정안전부 「다중운집인파사고 안전관리 가이드라인」(2024.9) 3단계(여유·주의·위험). 이 가이드라인의 원래 기준은 1㎡당 인원(2명 이하·3~4명·5명 이상)이며, 밀집도를 직접 재지 못해 건물별 관객 수와 입장·공연·퇴장 시각으로 대신 판정합니다. 종료 시각이 기관 안내에 없으면 시작 후 150분으로 추정합니다.</small></div>`;

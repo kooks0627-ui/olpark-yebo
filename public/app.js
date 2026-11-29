@@ -146,6 +146,25 @@ function exitWait(audience) {
 }
 
 // ---------- 1. 예보 ----------
+// 이날 공원 공연 현황(방문객용): 어느 건물에서 무엇을, 몇 명이 보는지, 언제 한꺼번에 나오는지
+function parkNowHtml(date, evs) {
+  if (!evs.length) return '<h3>이날 공원 공연 현황</h3><p class="muted">등록된 대형 공연이 없습니다.</p>';
+  const isToday = date === todayStr(), n = nowMin();
+  const L = evs.map((e) => { const v = PLACES.venues.find((x) => x.id === ((placeOf(e.venue) || {}).id || e.venue)) || {}; const st = toMin(e.start), en = endOf(e).min; return { e, id: (placeOf(e.venue) || {}).id || e.venue, seats: v.seats, st, en, aud: Number(e.audience || 0) }; }).sort((a, b) => a.st - b.st);
+  const rows = L.map((x) => {
+    const occ = x.seats ? x.aud / x.seats : null;
+    const now = isToday ? (n < x.st - 60 ? '' : n < x.st ? '입장 중' : n < x.en ? '공연 중' : n < x.en + 30 ? '퇴장 중' : '끝남') : '';
+    return `<div class="pn-row"><div class="pn-t">${hm(x.st)}~${hm(x.en)}${now ? `<span class="pn-now">${now}</span>` : ''}</div><div class="pn-m"><b>${x.id}</b> ${x.e.title}<div class="pn-a">관객 약 ${x.aud.toLocaleString()}명${occ != null ? ` · 좌석의 ${Math.round(occ * 100)}%` : ''}${occ != null ? `<span class="pn-bar"><i style="width:${Math.min(100, Math.round(occ * 100))}%" class="${occ >= 0.9 ? 'o3' : occ >= 0.7 ? 'o2' : 'o1'}"></i></span>` : ''}</div></div></div>`;
+  }).join('');
+  // 종료가 30분 안에 몰리는 공연 묶음 → 방문객에게 피할 시간·다른 역 안내
+  const groups = [];
+  for (const x of L.slice().sort((a, b) => a.en - b.en)) { const g = groups.find((y) => Math.abs(y.en - x.en) <= 30); if (g) { g.list.push(x); g.aud += x.aud; } else groups.push({ en: x.en, aud: x.aud, list: [x] }); }
+  const tips = groups.filter((g) => g.aud >= 3000 && !(isToday && n > g.en + 30)).map((g) => {
+    const big = g.aud >= 10000;
+    return `<div class="${big ? 'warn' : 'note-y'}"><b>${hm(g.en)} 무렵 ${g.list.map((x) => x.id).join('·')} ${g.list.length > 1 ? '동시에 ' : ''}끝남 — 약 ${g.aud.toLocaleString()}명이 한꺼번에 나옵니다.</b><br>${hm(g.en)}~${hm(g.en + 30)}에는 올림픽공원역과 동2·북2문 주변이 가장 붐빕니다. ${big ? '이 시간에 공원을 지나거나 역을 이용한다면 몽촌토성역·한성백제역을 이용하거나 30분 뒤에 움직이세요.' : '조금 시간을 두고 움직이면 편합니다.'}</div>`;
+  }).join('');
+  return `<h3>이날 공원 공연 현황</h3>${tips}<div class="pn">${rows}</div><small class="muted">관객 수는 예상치입니다. 종료 시각은 기관 안내가 없으면 시작 후 150분으로 계산합니다.</small>`;
+}
 function renderForecast() {
   if (!$('#fdate').value) $('#fdate').value = todayStr();
   const date = $('#fdate').value;
@@ -153,9 +172,7 @@ function renderForecast() {
   // 오늘이면 기관 '주차장 예상 이용률'(공식 예상)을 함께 반영해 그래프·가장 붐비는 시간이 만차 예상과 어긋나지 않게 한다
   const LP = LIVE && LIVE.parking;
   if (date === todayStr() && LP && LP.date === date) (LP.predict || []).forEach((x) => { const h = +x.time.slice(0, 2); if (h >= 0 && h < 24) ratio[h] = Math.max(ratio[h], x.pct / 100); });
-  $('#fEvents').innerHTML = evs.length
-    ? '<h3>이날 공연</h3>' + evs.slice().sort((x, y) => x.start.localeCompare(y.start)).map((e) => `<div class="ev-item"><span><span class="ev-t">${e.start} · ${(placeOf(e.venue) || {}).id || e.venue}</span><span class="ev-n">${e.title}</span></span><span class="ev-a">약 ${Number(e.audience).toLocaleString()}명</span></div>`).join('')
-    : '<h3>이날 공연</h3><p class="muted">등록된 대형 공연이 없습니다.</p>';
+  $('#fEvents').innerHTML = parkNowHtml(date, evs);
   const isToday = date === todayStr();
   const nowH = new Date().getHours();
   const peakH = ratio.indexOf(Math.max(...ratio));
