@@ -494,7 +494,7 @@ function spotText(p) {
   const r = pkRate();
   const starts = eventsOn(todayStr()).map((x) => toMin(x.start));
   const after = starts.length && nowMin() > Math.max(...starts); // 오늘 공연이 모두 시작됨 → 이제는 나가는 차가 중요
-  if (left <= 0) rows.push('<div class="sp-t"><b>빈자리가 없습니다.</b> 주차장을 돌며 기다리지 말고 지하철(5·8·9호선)을 이용하세요.</div>');
+  if (left <= 0) rows.push('<div class="sp-t"><b>빈자리가 없습니다.</b> 대중교통(지하철 5·8·9호선, 버스)을 이용해 주세요.</div>');
   else if (after && p.live.parked >= p.live.capacity * 0.7) rows.push('<div class="sp-t"><b>공연 관람 차량이 주차장에 가득합니다.</b> 공연이 끝나면 한꺼번에 나가므로, 나가는 시각은 [길안내 → 공연 끝, 집에 가요 → 자가용]에서 확인하세요.</div>');
   else if (fa && fa.now) rows.push(`<div class="sp-t"><b>거의 다 찼습니다.</b> 남은 약 ${left.toLocaleString()}자리가 여러 주차장에 흩어져 있어 찾기 어렵습니다. 지하철을 권하고, 차를 가져왔다면 가장 큰 <b>P1 주차장(562대)</b>부터 확인하세요.</div>`);
   else if (fa) { const ab = arriveBy(todayStr(), fa); rows.push(`<div class="sp-t"><b>${hhmm(fa.m)} 무렵 다 찰 것으로 예상됩니다</b> <small>(${fa.src})</small>. ${ab == null ? '차를 가져오신다면 <b>지금 바로</b> 오셔야 합니다. 늦으면 지하철이 낫습니다.' : `차를 가져오신다면 ${hhmm(ab)} 전에 도착하세요.`}</div>`); }
@@ -515,7 +515,7 @@ function spotText(p) {
     const pct = p.live.parked / p.live.capacity;
     const alt = lotAdviceTop(v);
     rows.push(`<div class="sp-g"><b>${v.id} 가신다면 이 순서로 가 보세요</b><ol class="sp-ol"><li><b>${v.lot}</b> — 가장 가까운 주차장${v.gates ? ` (${v.gates[0]})` : ''}</li>${alt.map((a) => `<li><b>${a}</b></li>`).join('')}<li>모두 찼으면 <b>P1 주차장(562대, 가장 큼)</b></li></ol>` +
-      `<small>${pct >= 0.8 ? '<b>남은 자리 숫자는 여러 주차장을 합친 것이라, 도착했을 때 원하는 주차장에 자리가 있다고 보장할 수 없습니다.</b> ' : ''}입구에 만차 안내가 있으면 기다리지 말고 바로 다음 주차장으로 가세요.</small></div>`);
+      `<small>${pct >= 0.8 ? '<b>남은 자리 숫자는 여러 주차장을 합친 것이라, 도착했을 때 원하는 주차장에 자리가 있다고 보장할 수 없습니다.</b> ' : ''}입구에 만차 안내가 있으면 다음 주차장으로 가세요.</small></div>`);
   }
   return `<div class="spot">${rows.join('')}</div>`;
 }
@@ -640,7 +640,7 @@ function lotAdvice(v, ratioAt) {
       (() => { const top = alts.slice(0, 4); const p1 = alts.find((x) => /^P1[AB]$/.test(x.l)); if (p1 && !top.includes(p1)) top.push(p1); return top; })().map((a) => `<li><div class="ll-n"><b>${/^P/.test(a.l) ? a.l : a.l + ' 주차장'}</b><small>${a.g}${a.cars ? ` · ${/^P1[AB]$/.test(a.l) ? 'P1 합계 ' : ''}${a.cars}대` : ''}${a.h ? ` · 만차 기록 ${a.h.full}%` : ''}</small></div><a class="navb sm" href="https://map.kakao.com/link/search/${encodeURIComponent(lotQuery(a.l, a.g))}" target="_blank" rel="noopener">길찾기</a></li>`).join('') +
       `</ul><span class="stat">만차 기록: 기관 '주차장 혼잡도 정보'(2025년 2월~2026년 8월)에서 '만차'였던 비율입니다. 낮을수록 자리가 남아 있던 날이 많았습니다. 주차장별 실시간 빈자리는 공개되지 않습니다.</span>`);
   }
-  if (busyMain && ratioAt >= 0.7 && !main.startsWith('P1')) out.push(`${main} 주차장은 기록상 만차가 잦은 곳입니다(${H[mainKey].full}%). 만차 안내가 보이면 기다리지 말고 위 목록의 다른 주차장이나 <b>P1 주차장(562대)</b>으로 가세요.`);
+  if (busyMain && ratioAt >= 0.7 && !main.startsWith('P1')) out.push(`${main} 주차장은 기록상 만차가 잦은 곳입니다(${H[mainKey].full}%). 만차 안내가 보이면 위 목록의 다른 주차장이나 <b>P1 주차장(562대)</b>으로 가세요.`);
   return out;
 }
 // 주차요금(공식): 소형 10분당 600원, 하루 최대 20,000원, 10분 안에 나가면 무료 — 할인 전 금액
@@ -676,7 +676,7 @@ function guideGo(e, v) {
     else if (late && fa && fa.now) head = '<b>지금은 주차장이 거의 찼습니다</b>';
     else if (late) head = '<b>지금 바로 출발하세요</b>';
     else head = `<b>${hm(arriveBy)}</b> 전에 주차하세요`;
-    if (late) notes.push(`<div class="warn">${fa && fa.now ? '지금 동2·남2·북2문 주차장이 만차 수준입니다. <b>가까운 역에 차를 두고 지하철로 오거나, P1 주차장(562대)으로 바로 가세요.</b>' : `권장 도착 시각(${hm(arriveBy)})이 지났습니다.${fullM != null ? ` ${hm(fullM)} 무렵 만차가 예상되니 지금 바로 오세요.` : ''} 공연장 앞 주차장(${(v.lot || '').split('·')[0]})이 차 있으면 기다리지 말고 P1 주차장(562대)으로 가세요.`}</div>`);
+    if (late) notes.push(`<div class="warn">${fa && fa.now ? '지금 동2·남2·북2문 주차장이 만차 수준입니다. <b>가능하면 대중교통을 이용해 주시고, 차로 오신다면 P1 주차장(562대)으로 가세요.</b>' : `권장 도착 시각(${hm(arriveBy)})이 지났습니다.${fullM != null ? ` ${hm(fullM)} 무렵 만차가 예상되니 지금 바로 오세요.` : ''} 공연장 앞 주차장(${(v.lot || '').split('·')[0]})이 다 찼으면 P1 주차장(562대)으로 가세요.`}</div>`);
     const LPk = LIVE && LIVE.parking;
     const liveNow = e.date === todayStr() && LPk && LPk.live && LPk.date === e.date ? `<b>공연장 주변 주차장 지금: ${LPk.live.parked >= LPk.live.capacity ? '빈자리 없음' : `남은 자리 약 ${(LPk.live.capacity - LPk.live.parked).toLocaleString()}자리`} (${Math.min(100, Math.round(LPk.live.parked / LPk.live.capacity * 100))}% 사용)</b><br><small>북2·동2·남2문 주차장을 모두 합친 실시간 숫자입니다. 주차장별 빈자리는 아래 목록의 기록을 참고하세요.</small>` : '';
     items = [
