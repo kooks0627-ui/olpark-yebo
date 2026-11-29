@@ -369,8 +369,8 @@ function renderGuide() {
   if (!G.mode) { out.innerHTML = '<p class="muted" style="text-align:center">어떻게 이동하시나요? 위에서 하나만 누르세요.</p>'; return; }
   const e = G.ev, v = venueOf(e);
   const r = G.sit === 'go' ? guideGo(e, v) : guideHome(e, v);
-  const modeName = { car: '자가용', transit: '대중교통', walk: '도보' }[G.mode];
-  const sub = G.sit === 'go' ? `${e.start} 시작 · ${modeName}로 가는 길` : `${hm((r.end ?? 0))} 무렵 종료 예상 · ${modeName}로 집에 가는 길`;
+  const modeName = { car: '자가용으로', transit: '대중교통으로', walk: '걸어서' }[G.mode];
+  const sub = G.sit === 'go' ? `${e.start} 시작 · ${modeName} 가는 길` : `${hm((r.end ?? 0))} 무렵 종료 예상 · ${modeName} 집에 가는 길`;
   const hh = G.sit === 'go' ? Math.max(parseInt(e.start, 10) - 1, 0) : Math.min(Math.floor((r.end ?? 0) / 60), 23);
   const wx = wxText(e.date, hh);
   const adv = wxAdvice(e.date, Math.max(hh - 2, 0), Math.min(hh + 2, 23));
