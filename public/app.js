@@ -624,6 +624,7 @@ function guideGo(e, v) {
       ...(e.place ? [] : [parkBox(e, v)]),
     ];
     if (G.easy) items.unshift(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
+    if (!e.place) items.push('기관 안내: 공연 시간이 가까워지면 공원 주변 도로가 많이 붐비므로 1시간가량 여유를 두세요. 행사에 따라 일부 주차장이 통제될 수 있고, <b>도로변·갓길 주차는 차 사이로 나오는 보행자와 사고 위험이 크니 하지 마세요.</b>');
     if (!late && !e.place && fullH >= 0 && fullH * 60 <= start - 60) notes.push('<div class="warn">이날은 공연 시작 전에 주차장이 찰 위험이 큽니다. 기관도 대형 행사 날에는 대중교통 이용을 권합니다.</div>');
   } else if (G.mode === 'transit') {
     const s0 = st[0];
@@ -636,7 +637,7 @@ function guideGo(e, v) {
       ...(bus ? [`버스는 ${gate} 정류장: ${bus}`] : []),
       `다른 역: ${st.slice(1).map((s) => `${s.id}(${s.lines}) 걸어서 ${s.w}분`).join(', ')}`,
     ];
-    if (G.easy) items.push('<b>휠체어·유모차</b>: 올림픽공원역 쪽에서는 그래피티의 벽 주차장 안 경사로로 만남의광장까지 갈 수 있습니다(기관 안내).');
+    if (G.easy) items.push('<b>휠체어·유모차</b>: 올림픽공원역 쪽에서는 그래피티의 벽 주차장 안 경사로로 만남의광장까지 갈 수 있습니다(기관 안내). 공연 날에는 차량·관람객 동선 때문에 일부 경사로가 통제될 수 있으니, 계단을 피해야 하면 현장 안전요원이나 만남의광장 안내센터(<a href="tel:0221803566">02-2180-3566</a>)에 다른 경사로를 물어보세요.');
   } else {
     if (G.pos) {
       const g = PLACES.gates.map((x) => ({ ...x, t: distM(G.pos, x) + distM(x, v) })).sort((a, b) => a.t - b.t)[0];
@@ -654,7 +655,7 @@ function guideGo(e, v) {
     }
     items[0] += navBtns(`올림픽공원 ${v.id}`, `${v.id} 걸어서 길찾기`);
     if (!e.place) items.push(arriveTip(e, start, `공연 시작 30분 전부터 공연장 앞이 붐빕니다. ${hm(start - 60)} 전에 도착하면 여유 있습니다.`));
-    if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
+    if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair} 공연 날에는 일부 경사로가 통제될 수 있으니 계단을 피해야 하면 현장 안전요원이나 만남의광장 안내센터(<a href="tel:0221803566">02-2180-3566</a>)에 다른 경사로를 물어보세요.`);
   }
   if (!e.place) {
     const audGo = eventsOn(e.date).filter((x) => Math.abs(toMin(x.start) - start) <= 60).reduce((a, x) => a + Number(x.audience || 0), 0);
@@ -813,9 +814,9 @@ function guideHome(e, v) {
     ];
   }
   if (big) notes.unshift(safetyBox('home'));
-  if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
+  if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair} 공연 날에는 일부 경사로가 통제될 수 있으니 계단을 피해야 하면 현장 안전요원이나 만남의광장 안내센터(<a href="tel:0221803566">02-2180-3566</a>)에 다른 경사로를 물어보세요.`);
   if (end >= 21 * 60) items.push(I.hours || '');
-  items.push(I.lost || '');
+  items.push(I.lost ? `${I.lost}${I.lostUrl ? `<div class="nav"><a class="navb" href="${I.lostUrl}" target="_blank" rel="noopener">유실물센터 공지 보기</a></div>` : ''}` : '');
   return { head, items: items.filter(Boolean), notes, end, official: E.official };
 }
 
