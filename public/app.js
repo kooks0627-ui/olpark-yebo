@@ -440,7 +440,7 @@ function renderAnalysis() {
     ${w.temp.map((t) => `<tr><td>기온 ${t.bin}</td><td>${t.pct}</td><td>${t.hours}시간</td></tr>`).join('')}
     ${w.hum.map((t) => `<tr><td>습도 ${t.bin}</td><td>${t.pct}</td><td>${t.hours}시간</td></tr>`).join('')}
     </tbody></table>
-    ${w.show_rain_days ? `<p>비 온 공연 날(${w.show_rain_days}일)에는 공연 전 추가 입차가 관람객 1천 명당 ${w.show_rain_extraIn_per1000}대로, 맑은 공연 날(${w.show_dry_extraIn_per1000}대)보다 적었습니다. 비 오는 날 관람객이 차보다 대중교통을 더 이용한다는 뜻입니다.</p>` : ''}
+    ${w.show_rain_days ? `<p>비 온 공연 날(${w.show_rain_days}일)에는 공연 전 추가 입차가 관람객 1천 명당 ${w.show_rain_extraIn_per1000}대로, 맑은 공연 날(${w.show_dry_extraIn_per1000}대)보다 적었습니다. 비 오는 날에는 차를 가져오는 관람객이 줄어드는 것으로 보입니다.</p>` : ''}
     <div class="safe"><b>비 예보일 전략</b> · 야외 주차 안내 인력 축소 · 역~공연장 동선과 실내 대기 공간에 인력 배치 · 실내 공연·실내 시설 안내 강화</div>
     <div class="safe"><b>영하·폭염일 전략</b> · 야외 대기줄을 짧게 운영 · 입장 시각 분산 안내</div></div>`;
   const gi = MODEL.gateIn, go = MODEL.gateOut;
