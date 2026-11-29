@@ -41,6 +41,7 @@ let MODEL = null;
 let EVENTS = [];
 let PL = null;   // places.json (기관 공식 주차·시설 안내)
 let LIVE = null; // /api/live (실시간 주차대수·오늘 공연)
+let PEOPLE = null; // /api/people (서울 실시간 도시데이터: 올림픽공원 인구·12시간 예측)
 
 // ---------- 거리 ----------
 function distM(a, b) {
@@ -295,15 +296,29 @@ function guideEvents(date) {
   return eventsOn(date).sort((a, b) => a.start.localeCompare(b.start));
 }
 const LOT_GATE = (lot) => { const L = PL ? PL.lotsByGate : {}; return Object.keys(L).find((g) => L[g].some((x) => String(lot).includes(x))); };
+const PCLS = { 여유: 1, 보통: 2, '약간 붐빔': 3, 붐빔: 4 };
+function peopleText() {
+  const P = PEOPLE; if (!P || !P.level || P.time.slice(0, 10) !== todayStr()) return '';
+  const f = P.forecast || [];
+  const busy = f.filter((x) => PCLS[x.level] >= 3);
+  let fc = '';
+  if (busy.length) {
+    const top = busy.reduce((m, x) => (x.max > m.max ? x : m), busy[0]);
+    const h = (x) => Number(x.time.slice(11, 13));
+    fc = `${h(busy[0])}~${h(busy[busy.length - 1])}시 <span class="pl p${PCLS[top.level]}">${top.level}</span> 예상 (최대 ${top.max.toLocaleString()}명)`;
+  } else if (f.length) fc = '앞으로 12시간 크게 붐비지 않을 것으로 예상';
+  return `<div class="ppl"><div class="lv-top"><b>공원 안 사람</b><span class="pl p${PCLS[P.level] || 1}">${P.level}</span><small>${P.time.slice(11, 16)} 기준</small></div>
+  <div class="ppl-n">약 <b>${P.min.toLocaleString()}~${P.max.toLocaleString()}</b>명</div>${fc ? `<div class="ppl-f">${fc}</div>` : ''}<small class="lv-src">서울 실시간 도시데이터(통신 기반 추정)</small></div>`;
+}
 function liveText() {
   const p = LIVE && LIVE.parking;
-  if (!p || !p.live || p.date !== todayStr()) return '';
+  if (!p || !p.live || p.date !== todayStr()) return peopleText() ? `<div class="live">${peopleText()}</div>` : '';
   const r = p.live.parked / p.live.capacity, lv = levelOf(r);
   const pct = Math.min(100, Math.round(r * 100));
   return `<div class="live"><div class="lv-top"><span class="dot"></span><b>지금 주차장</b><span class="badge b${lv.cls}">${lv.name}</span><small>${new Date(LIVE.fetchedAt).toTimeString().slice(0, 5)} 기준</small></div>
   <div class="lv-num"><b>${p.live.parked.toLocaleString()}</b> / ${p.live.capacity.toLocaleString()}대 <span>${pct}%</span></div>
   <div class="meter"><i class="b${lv.cls}" style="width:${pct}%"></i></div>
-  <small class="lv-src">동2·남2·북2문 주차장 · 기관 실시간 정보</small></div>`;
+  <small class="lv-src">동2·남2·북2문 주차장 · 기관 실시간 정보</small>${peopleText()}</div>`;
 }
 function searchItems(q) {
   q = q.trim().toLowerCase();
@@ -673,7 +688,8 @@ function renderAnalysis() {
 // ---------- 시작 ----------
 async function init() {
   [MODEL, EVENTS, PL] = await Promise.all([fetch('model.json').then((r) => r.json()), fetch('events.json').then((r) => r.json()), fetch('places.json').then((r) => r.json())]);
-  try { LIVE = await (await fetch('/api/live', { signal: AbortSignal.timeout(6000) })).json(); } catch { LIVE = null; }
+  const getJ = async (u) => { try { const r = await fetch(u, { signal: AbortSignal.timeout(6000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+  [LIVE, PEOPLE] = await Promise.all([getJ('/api/live'), getJ('/api/people')]);
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.id === b.dataset.tab));

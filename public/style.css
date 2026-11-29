@@ -191,3 +191,8 @@ table.slots tr.me td{background:var(--blue-l);color:var(--blue);font-weight:700}
 .tr b{display:block;font-size:.88rem;color:var(--blue-d)}
 .tr small{display:block;color:var(--l1);font-weight:600}
 .tr em{font-style:normal;color:var(--l4);font-weight:700}
+.ppl{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.ppl-n{color:var(--mute);margin:2px 0}.ppl-n b{font-size:1.2rem;color:var(--ink)}
+.ppl-f{font-size:.92rem}
+.pl{display:inline-block;padding:1px 8px;font-weight:700;color:#fff;font-size:.82rem}
+.pl.p1{background:var(--l1)}.pl.p2{background:var(--l2)}.pl.p3{background:var(--l3)}.pl.p4{background:var(--l4)}
