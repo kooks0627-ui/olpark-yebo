@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>올팍 예보 · 올림픽공원 혼잡 예보</title>
+<meta name="description" content="올림픽공원 공연 날 주차·귀가 혼잡을 미리 알려 주는 예보 서비스">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <div class="brand"><span class="logo" aria-hidden="true"></span>올팍 예보</div>
+    <div class="sub">올림픽공원 혼잡 예보</div>
+  </div>
+  <nav class="tabs wrap" role="tablist">
+    <button class="tab on" data-tab="forecast">예보</button>
+    <button class="tab" data-tab="here">내 위치</button>
+    <button class="tab" data-tab="home">귀가 안내</button>
+    <button class="tab" data-tab="ask">물어보기</button>
+    <button class="tab" data-tab="admin">기관용</button>
+  </nav>
+</header>
+
+<main class="wrap">
+
+<!-- 1. 예보 -->
+<section id="forecast" class="panel on">
+  <div class="row">
+    <label class="lbl" for="fdate">날짜</label>
+    <input type="date" id="fdate">
+  </div>
+  <div id="fEvents" class="card"></div>
+  <div id="fSummary" class="card summary"></div>
+  <div class="card">
+    <h3>시간대별 주차장 혼잡 예보</h3>
+    <div id="fChart" class="chart"></div>
+    <div class="legend"><span class="lv lv1"></span>원활 <span class="lv lv2"></span>보통 <span class="lv lv3"></span>혼잡 <span class="lv lv4"></span>만차 위험</div>
+  </div>
+  <p class="note">2025년 올림픽공원 입출차 기록 약 241만 건과 시간대별 공연 관람객 수, 날씨를 함께 분석해 만든 예측입니다. 공연 일정과 관람객 수가 바뀌면 예보도 바뀝니다.</p>
+</section>
+
+<!-- 2. 내 위치 -->
+<section id="here" class="panel">
+  <div class="card">
+    <h3>지금 있는 곳에서 가까운 출입문과 역</h3>
+    <p class="muted">위치는 이 휴대폰 안에서만 쓰고 어디에도 저장하지 않습니다.</p>
+    <div class="row">
+      <button id="btnLoc" class="btn primary">내 위치로 안내받기</button>
+      <label class="chk"><input type="checkbox" id="easyMode"> 이동 약자 모드</label>
+    </div>
+    <div class="row">
+      <label class="lbl" for="dest">가려는 곳</label>
+      <select id="dest"></select>
+    </div>
+  </div>
+  <div id="hereOut"></div>
+</section>
+
+<!-- 3. 귀가 -->
+<section id="home" class="panel">
+  <div class="card">
+    <h3>공연 끝나고 덜 붐비는 길</h3>
+    <div class="row">
+      <label class="lbl" for="hVenue">공연장</label>
+      <select id="hVenue"></select>
+    </div>
+    <div class="row">
+      <label class="lbl" for="hEnd">끝나는 시각</label>
+      <input type="time" id="hEnd" value="21:30">
+      <label class="lbl" for="hAud">관람객</label>
+      <input type="number" id="hAud" value="14000" step="500" min="0">
+    </div>
+    <div class="row"><button id="btnHome" class="btn primary">귀가 안내 보기</button></div>
+  </div>
+  <div id="homeOut"></div>
+</section>
+
+<!-- 4. 물어보기 -->
+<section id="ask" class="panel">
+  <div class="card chatcard">
+    <div id="chatLog" class="chatlog">
+      <div class="msg bot">올림픽공원 방문, 주차, 공연 날 혼잡에 대해 물어보세요.<br>예) "12월 19일 DAY6 공연 보러 차 가져가도 돼요?"</div>
+    </div>
+    <form id="chatForm" class="chatform">
+      <input id="chatIn" placeholder="질문을 입력하세요" autocomplete="off">
+      <button class="btn primary">보내기</button>
+    </form>
+    <div class="quick">
+      <button class="chip">이번 주말 공연 있나요?</button>
+      <button class="chip">공연 날 주차는 몇 시에 차나요?</button>
+      <button class="chip">공연 끝나고 어느 역이 덜 붐벼요?</button>
+    </div>
+  </div>
+</section>
+
+<!-- 5. 기관용 -->
+<section id="admin" class="panel">
+  <div class="card">
+    <h3>운영 보고서</h3>
+    <div class="row">
+      <label class="lbl" for="aFrom">기간</label>
+      <input type="date" id="aFrom"> ~ <input type="date" id="aTo">
+      <button id="btnReport" class="btn primary">보고서 만들기</button>
+      <button id="btnPrint" class="btn">인쇄</button>
+    </div>
+  </div>
+  <div id="adminOut"></div>
+  <div class="card">
+    <h3>공연 일정 추가</h3>
+    <div class="grid4">
+      <input type="date" id="eDate">
+      <input type="time" id="eStart" value="18:00">
+      <select id="eVenue"></select>
+      <input type="number" id="eAud" placeholder="예상 관람객" value="10000" step="500">
+    </div>
+    <div class="row">
+      <input id="eTitle" placeholder="공연명" style="flex:1">
+      <button id="btnAddEvent" class="btn">추가</button>
+    </div>
+    <p class="muted">추가한 일정은 이 기기에만 저장되어 예보에 바로 반영됩니다.</p>
+  </div>
+  <div class="card">
+    <h3>2025년 실측: 가장 붐볐던 날</h3>
+    <div id="topDays"></div>
+  </div>
+</section>
+
+</main>
+<footer class="wrap foot">
+  활용 공공데이터: 한국체육산업개발(주) 올림픽공원 2025 입출차정보, 올림픽공원 2025 차량입출차·공연·날씨정보 등 연계 데이터 · 날씨: 기상 재분석 자료
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
