@@ -534,7 +534,7 @@ function liveText() {
   const left = Math.max(p.live.capacity - p.live.parked, 0);
   return `<div class="live"><div class="lv-top"><span class="dot"></span><b>공연장 주변 주차장 지금</b><span class="badge b${lv.cls}">${lv.name}</span><small>${new Date(LIVE.parkingAt || LIVE.fetchedAt).toTimeString().slice(0, 5)} 기준</small><button class="lv-re" id="lvRe" type="button" aria-label="실시간 주차 새로고침">새로고침</button></div>
   <div class="lv-where">북2문·동2문·남2문으로 들어가는 주차장(P1·P2·P4·P5·P6·P7 등)을 모두 합친 숫자입니다.</div>
-  <div class="lv-num">남은 자리 <b>약 ${left.toLocaleString()}</b>자리 <span>${pct}% 사용</span></div>
+  <div class="lv-num">${left > 0 ? `남은 자리 <b>약 ${left.toLocaleString()}</b>자리` : '<b>빈자리 없음</b>'} <span>${pct}% 사용</span></div>
   <div class="meter"><i class="b${lv.cls}" style="width:${pct}%"></i></div>
   <div class="lv-sub">${p.live.parked.toLocaleString()}대 주차 중 / 전체 ${p.live.capacity.toLocaleString()}대</div>
   ${spotText(p)}
@@ -574,7 +574,7 @@ function renderGuidePicks() {
   $('#gCtx').innerHTML = G.ev
     ? (G.ev.place
       ? `<div class="muted">${G.ev.date === todayStr() ? '오늘' : G.ev.date} · ${sitName}</div><div class="t1">${(placeOf(G.ev.venue) || {}).id || G.ev.venue}</div>`
-      : `<div class="t1">${G.ev.title}</div><div class="muted">${G.ev.date === todayStr() ? '오늘' : G.ev.date.slice(5).replace('-', '/')} ${G.ev.start} · ${(placeOf(G.ev.venue) || {}).id || G.ev.venue} · ${sitName}</div>`)
+      : `<div class="t1"><span class="tm">${G.ev.date === todayStr() ? '' : G.ev.date.slice(5).replace('-', '/') + ' '}${G.ev.start} 시작</span>${G.ev.title}</div><div class="muted">${(placeOf(G.ev.venue) || {}).id || G.ev.venue} · ${G.ev.date === todayStr() ? '오늘' : G.ev.date.slice(5).replace('-', '/')} · ${sitName}</div>`)
     : '<div class="t1">어디에 가세요?</div><div class="muted">[바꾸기]를 눌러 공연이나 건물을 고르세요</div>';
   $('#gSitRow').querySelectorAll('[data-sit]').forEach((b) => { b.querySelector('b').textContent = b.dataset.sit === 'go' ? (G.ev && G.ev.place ? '가는 길' : '공연 보러 가는 중') : (G.ev && G.ev.place ? '집에 가는 길' : '공연 끝, 집에 가요'); });
   if (!G.ev) $('#gPicker').hidden = false;
@@ -592,7 +592,7 @@ function lotQuery(lot, gate) {
 }
 function navBtns(q, label) {
   const k = encodeURIComponent(q);
-  return `<div class="nav"><span>${label}</span><a class="navb" href="https://map.kakao.com/link/search/${k}" target="_blank" rel="noopener">카카오맵</a><a class="navb" href="https://map.naver.com/p/search/${k}" target="_blank" rel="noopener">네이버 지도</a></div>`;
+  return `<div class="nav"><span class="nav-l">${label}</span><a class="navb" href="https://map.kakao.com/link/search/${k}" target="_blank" rel="noopener">카카오맵으로 열기</a><a class="navb" href="https://map.naver.com/p/search/${k}" target="_blank" rel="noopener">네이버 지도로 열기</a></div>`;
 }
 function lotAdvice(v, ratioAt) {
   // 1) 공식 안내의 가장 가까운 주차장  2) 공식 「주차장별 이용 구역」에서 이 공연장을 쓸 수 있는 다른 주차장을
@@ -613,9 +613,9 @@ function lotAdvice(v, ratioAt) {
   for (let k = alts.length - 1; k >= 0; k--) if (sameAsMain(alts[k].l)) alts.splice(k, 1);
   alts.sort((a, b) => dist(a.l) - dist(b.l) || (a.h ? a.h.full : 101) - (b.h ? b.h.full : 101));
   if (alts.length) {
-    out.push(`<b>이 공연장으로 갈 수 있는 다른 주차장</b> <small>(공식 이용 구역 · 건물에서 가까운 순)</small><table class="lots"><thead><tr><th>주차장</th><th>출입문</th><th>만차 기록</th><th></th></tr></thead><tbody>` +
-      (() => { const top = alts.slice(0, 4); const p1 = alts.find((x) => /^P1[AB]$/.test(x.l)); if (p1 && !top.includes(p1)) top.push(p1); return top; })().map((a) => `<tr><td><b>${/^P/.test(a.l) ? a.l : a.l + ' 주차장'}</b>${a.cars ? `<small>${/^P1[AB]$/.test(a.l) ? 'P1 합계 ' : ''}${a.cars}대</small>` : ''}</td><td>${a.g}</td><td>${a.h ? `${a.h.full}%` : '-'}</td><td><a class="navb sm" href="https://map.kakao.com/link/search/${encodeURIComponent(lotQuery(a.l, a.g))}" target="_blank" rel="noopener">길찾기</a></td></tr>`).join('') +
-      `</tbody></table><span class="stat">만차 기록: 기관 '주차장 혼잡도 정보'(2025년 2월~2026년 8월) 기록 중 '만차'였던 비율. 주차장별 실시간 빈자리는 공개되지 않아 기록으로 안내합니다.</span>`);
+    out.push(`<b>가까운 주차장이 찼을 때 갈 곳</b> <small>(건물에서 가까운 순)</small><ul class="lotlist">` +
+      (() => { const top = alts.slice(0, 4); const p1 = alts.find((x) => /^P1[AB]$/.test(x.l)); if (p1 && !top.includes(p1)) top.push(p1); return top; })().map((a) => `<li><div class="ll-n"><b>${/^P/.test(a.l) ? a.l : a.l + ' 주차장'}</b><small>${a.g}${a.cars ? ` · ${/^P1[AB]$/.test(a.l) ? 'P1 합계 ' : ''}${a.cars}대` : ''}${a.h ? ` · 만차 기록 ${a.h.full}%` : ''}</small></div><a class="navb sm" href="https://map.kakao.com/link/search/${encodeURIComponent(lotQuery(a.l, a.g))}" target="_blank" rel="noopener">길찾기</a></li>`).join('') +
+      `</ul><span class="stat">만차 기록: 기관 '주차장 혼잡도 정보'(2025년 2월~2026년 8월)에서 '만차'였던 비율입니다. 낮을수록 자리가 남아 있던 날이 많았습니다. 주차장별 실시간 빈자리는 공개되지 않습니다.</span>`);
   }
   if (busyMain && ratioAt >= 0.7 && !main.startsWith('P1')) out.push(`${main} 주차장은 기록상 만차가 잦은 곳입니다(${H[mainKey].full}%). 만차 안내가 보이면 기다리지 말고 위 목록의 다른 주차장이나 <b>P1 주차장(562대)</b>으로 가세요.`);
   return out;
@@ -655,10 +655,10 @@ function guideGo(e, v) {
     else head = `<b>${hm(arriveBy)}</b> 전에 주차하세요`;
     if (late) notes.push(`<div class="warn">${fa && fa.now ? '지금 동2·남2·북2문 주차장이 만차 수준입니다. 자리를 찾아 도는 차가 많으면 공연 시간에 늦을 수 있습니다. <b>가까운 역에 차를 두고 지하철로 오거나, P1 주차장(562대)으로 바로 가세요.</b>' : `권장 도착 시각(${hm(arriveBy)})이 지났습니다.${fullM != null ? ` ${hm(fullM)} 무렵 만차가 예상되니 지금 바로 오세요.` : ''} 공연장 앞 주차장(${(v.lot || '').split('·')[0]})이 차 있으면 기다리지 말고 P1 주차장(562대)으로 가세요.`}</div>`);
     const LPk = LIVE && LIVE.parking;
-    const liveNow = e.date === todayStr() && LPk && LPk.live && LPk.date === e.date ? `<b>공연장 주변 주차장 지금: 남은 자리 약 ${Math.max(LPk.live.capacity - LPk.live.parked, 0).toLocaleString()}자리 (${Math.min(100, Math.round(LPk.live.parked / LPk.live.capacity * 100))}% 사용)</b><br><small>북2·동2·남2문 주차장을 모두 합친 실시간 숫자입니다. 주차장별 빈자리는 아래 목록의 기록을 참고하세요.</small>` : '';
+    const liveNow = e.date === todayStr() && LPk && LPk.live && LPk.date === e.date ? `<b>공연장 주변 주차장 지금: ${LPk.live.parked >= LPk.live.capacity ? '빈자리 없음' : `남은 자리 약 ${(LPk.live.capacity - LPk.live.parked).toLocaleString()}자리`} (${Math.min(100, Math.round(LPk.live.parked / LPk.live.capacity * 100))}% 사용)</b><br><small>북2·동2·남2문 주차장을 모두 합친 실시간 숫자입니다. 주차장별 빈자리는 아래 목록의 기록을 참고하세요.</small>` : '';
     items = [
       ...(liveNow ? [liveNow] : []),
-      ...(e.place ? [] : [`공연 1시간 전 주차장: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullM != null ? ` · <b>${hm(fullM)} 무렵 만차 예상</b>${fa.src !== '예보' ? ` <small>(${fa.src})</small>` : ''}` : ''}<br><span class="stat">통계상 차의 절반은 공연 ${fmtOff(f.in50Min)}까지 들어옵니다.</span>`]),
+      ...(e.place ? [] : [`공연 1시간 전 주차장: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullM != null ? (fa.now ? ' · <b>지금 이미 거의 찼습니다</b> <small>(실시간)</small>' : ` · <b>${hm(fullM)} 무렵 만차 예상</b>${fa.src !== '예보' ? ` <small>(${fa.src})</small>` : ''}`) : ''}<br><span class="stat">통계상 차의 절반은 공연 ${fmtOff(f.in50Min)}까지 들어옵니다.</span>`]),
       ...lotAdvice(v, rNow),
       `주차요금: ${I.fee || '소형 10분당 600원'}${e.place || arriveBy == null ? '' : (() => { const out = endOf(e).min + 30, inM = Math.min(arriveBy, start - 30); return `<br><b>이번 공연 예상 요금: 약 ${parkFee(out - inM).toLocaleString()}원</b> <small>(${hm(inM)} 주차 ~ ${hm(out)} 출차 기준, 소형·할인 전)</small>`; })()}`,
       ...(e.place ? [] : [parkBox(e, v)]),
@@ -697,11 +697,12 @@ function guideGo(e, v) {
     if (!e.place) items.push(arriveTip(e, start, `공연 시작 30분 전부터 공연장 앞이 붐빕니다. ${hm(start - 60)} 전에 도착하면 여유 있습니다.`));
     if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair} 공연 날에는 일부 경사로가 통제될 수 있으니 계단을 피해야 하면 현장 안전요원이나 만남의광장 안내센터(<a href="tel:0221803566">02-2180-3566</a>)에 다른 경사로를 물어보세요.`);
   }
+  const after = []; // 가는 길: 먼저 알아야 할 것(주차·도착)을 위에, 안전 수칙은 바로 아래에 이어서
   if (!e.place) {
     const audGo = eventsOn(e.date).filter((x) => Math.abs(toMin(x.start) - start) <= 60).reduce((a, x) => a + Number(x.audience || 0), 0);
-    if (audGo >= BIG_CROWD || (e.date === todayStr() && crowdNow() >= 3)) notes.unshift(safetyBox('go'));
+    if (audGo >= BIG_CROWD || (e.date === todayStr() && crowdNow() >= 3)) after.push(safetyBox('go'));
   }
-  return { head, items, notes };
+  return { head, items, notes, after };
 }
 
 
@@ -914,7 +915,7 @@ function renderGuide() {
   const hh = G.sit === 'go' ? Math.max(parseInt(e.start, 10) - (e.place ? 0 : 1), 0) : Math.min(Math.floor((r.end ?? 0) / 60), 23);
   const wx = wxText(e.date, hh);
   const adv = wxAdvice(e.date, Math.max(hh - 2, 0), Math.min(hh + 2, 23));
-  out.innerHTML = `<div class="card answer"><div class="ans-head"><div class="ans-sub">${sub}</div><div class="big">${r.head}</div>${wx ? `<div class="ans-wx">${wx}</div>` : ''}</div><div class="ans-body">${r.notes.join('')}${adv}${stepsHtml(r.items)}<button id="gShare" class="share">같이 온 사람에게 보내기</button></div></div>
+  out.innerHTML = `<div class="card answer"><div class="ans-head"><div class="ans-sub">${sub}</div><div class="big">${r.head}</div>${wx ? `<div class="ans-wx">${wx}</div>` : ''}</div><div class="ans-body">${r.notes.join('')}${adv}${stepsHtml(r.items)}${(r.after || []).join('')}<button id="gShare" class="share">같이 온 사람에게 보내기</button></div></div>
   <p class="note">공공데이터 통계와 기관 실시간 정보로 계산한 안내입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
   const sb = $('#gShare'); if (sb) sb.addEventListener('click', () => shareGuide(e, v, r, sub));
   loadTrains();

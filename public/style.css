@@ -175,8 +175,9 @@ th{color:var(--mute);font-weight:600;background:#f7f9fb}
 @media (min-width:700px){ body{padding-bottom:calc(var(--bar-h) + 20px)} }
 @media print{.appbar,.tabbar,.foot,#admin .card:not(.rep){display:none}.panel{display:none}#admin{display:block}body{padding:0}}
 .stat{color:var(--mute);font-size:.9rem}
-.nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
-.nav span{font-size:.82rem;color:var(--mute);margin-right:2px}
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.nav .nav-l{grid-column:1/-1;font-size:.82rem;color:var(--mute)}
+.nav .navb{justify-content:center}
 .navb{text-align:center;text-decoration:none;font-weight:700;font-size:.88rem;color:var(--blue);background:var(--blue-l);border:1px solid var(--blue-b);padding:7px 12px;min-height:38px;display:inline-flex;align-items:center}
 .park{margin-top:2px}
 .park-t{font-weight:700}.park-t small{display:block;font-weight:400;color:var(--mute);font-size:.85rem}
@@ -257,3 +258,7 @@ table.lots td small{display:block;color:var(--mute);font-size:.78rem}
 .lv-re{margin-left:6px;font:inherit;font-size:.85rem;padding:4px 10px;border:1px solid var(--line,#cfd8e3);background:#eef4fb;color:#1d4f91;border-radius:6px;cursor:pointer}
 .lv-re:disabled{opacity:.6}
 .sp-ol{margin:6px 0 4px 1.2em;padding:0}.sp-ol li{margin:2px 0}
+.lotlist{list-style:none;margin:6px 0 4px;padding:0;border-top:1px solid var(--line)}
+.lotlist li{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}
+.lotlist .ll-n{flex:1;min-width:0}.lotlist .ll-n b{display:block}.lotlist .ll-n small{color:var(--mute);font-size:.8rem}
+.ctx .t1 .tm{display:block;font-size:.95rem;font-weight:700;color:var(--blue);margin-bottom:1px}
