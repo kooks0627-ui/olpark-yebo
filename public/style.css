@@ -166,3 +166,7 @@ th{color:var(--mute);font-weight:600;background:#f7f9fb}
 }
 @media (min-width:700px){ body{padding-bottom:calc(var(--bar-h) + 20px)} }
 @media print{.appbar,.tabbar,.foot,#admin .card:not(.rep){display:none}.panel{display:none}#admin{display:block}body{padding:0}}
+.stat{color:var(--mute);font-size:.9rem}
+.nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.nav span{flex-basis:100%;font-size:.82rem;color:var(--mute)}
+.navb{flex:1;text-align:center;text-decoration:none;font-weight:700;font-size:.92rem;color:var(--blue);background:var(--blue-l);border:1px solid var(--blue-b);padding:10px 8px;min-height:44px}

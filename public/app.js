@@ -122,7 +122,7 @@ function wxAdvice(date, h0, h1) {
   const rainy = w.rain.slice(h0, h1 + 1).some((r) => r >= 1);
   const cold = w.temp.slice(h0, h1 + 1).some((t) => t <= 0);
   const tips = [];
-  if (rainy) tips.push(`비 예보가 있습니다. 2025년 기록으로 비 오는 시간에는 주차 차량이 평소보다 약 ${Math.round((1 - MODEL.wetf) * 100)}% 적었고, 비 오는 공연 날에는 공연 전 추가로 들어온 차량이 맑은 날보다 적었습니다. 대신 역과 실내 대기 공간이 붐빌 수 있습니다.`);
+  if (rainy) tips.push(`비 예보가 있습니다. 통계상 비 오는 시간에는 주차 차량이 평소보다 약 ${Math.round((1 - MODEL.wetf) * 100)}% 적었고, 비 오는 공연 날에는 공연 전 추가로 들어온 차량이 맑은 날보다 적었습니다. 대신 역과 실내 대기 공간이 붐빌 수 있습니다.`);
   if (cold) tips.push('영하의 날씨가 예보되어 있습니다. 야외 대기 시간을 줄이도록 입장 시각에 맞춰 도착하세요.');
   return tips.map((t) => `<div class="safe">${t}</div>`).join('');
 }
@@ -345,6 +345,18 @@ function renderGuidePicks() {
 function saveGuide() { store.set('olpark_guide', { ev: G.ev && !G.ev.place && evKey(G.ev), sit: G.sit, mode: G.mode, easy: G.easy }); }
 function stepsHtml(items) { return items.map((t, i) => `<div class="step"><span class="num">${i + 1}</span><div>${t}</div></div>`).join(''); }
 
+// 지도 앱 길찾기: 좌표 대신 지도 앱의 장소 검색으로 연결(지도 앱이 가진 정확한 위치 사용)
+// 카카오맵에서 실제로 검색되는 주차장 이름(2026-11 확인)
+const NAVQ = { P1: '올림픽문화센터 P1주차장', P2: '올림픽공원 주차장P2', P4: '올림픽공원 P4주차장', P5: '올림픽공원 P5주차장', P6: '올림픽공원 SK올림픽핸드볼경기장 주차장', P7: '올림픽공원 주차장P7', 남2문: '올림픽공원 남2문주차장', 동2문: '올림픽공원 동2문주차장', 남3문: '올림픽공원 남3문 주차장', 서2문: '올림픽공원 서2문 주차장' };
+function lotQuery(lot, gate) {
+  const first = String(lot || '').split('·')[0].trim();
+  const key = first.replace(/[AB]$/, '').split(' ')[0];
+  return NAVQ[key] || NAVQ[gate] || NAVQ['동2문'];
+}
+function navBtns(q, label) {
+  const k = encodeURIComponent(q);
+  return `<div class="nav"><span>${label}</span><a class="navb" href="https://map.kakao.com/link/search/${k}" target="_blank" rel="noopener">카카오맵</a><a class="navb" href="https://map.naver.com/p/search/${k}" target="_blank" rel="noopener">네이버 지도</a></div>`;
+}
 function lotAdvice(v, ratioAt) {
   // 공연장 가까운 주차장과, 덜 차는 큰 주차장(P1, 562대)을 함께 안내
   const H = PL ? PL.lotHist : {};
@@ -352,10 +364,10 @@ function lotAdvice(v, ratioAt) {
   const mainKey = Object.keys(H).find((k) => main.includes(k.replace(/[AB]$/, '')) || main.includes(k));
   const busyMain = mainKey && H[mainKey].full >= 35;
   const out = [];
-  out.push(`가장 가까운 주차장은 <b>${main}</b>${v.lotCars ? `(${v.lotCars}대)` : ''}입니다. ${v.gates ? `<b>${v.gates[0]}</b>으로 들어오세요.` : ''}${v.lotWalk ? ` 주차 후 걸어서 ${v.lotWalk}입니다.` : ''}`);
+  out.push(`가장 가까운 주차장은 <b>${main}</b>${v.lotCars ? `(${v.lotCars}대)` : ''}입니다. ${v.gates ? `<b>${v.gates[0]}</b>으로 들어오세요.` : ''}${v.lotWalk ? ` 주차 후 걸어서 ${v.lotWalk}입니다.` : ''}${navBtns(lotQuery(main, v.gates && v.gates[0]), `${main.split('·')[0]} 주차장 길찾기`)}`);
   const p1 = (PL && PL.places || []).find((x) => x.id === 'K-아트홀');
   const p1Walk = p1 && v.lat ? walkMin(distM(p1, v)) : null;
-  if (busyMain && ratioAt >= 0.7 && !main.startsWith('P1')) out.push(`${main} 주차장은 기관 혼잡도 기록에서 만차가 자주 나온 곳입니다(기록의 ${H[mainKey].full}%). 만차 안내가 보이면 기다리지 말고 <b>P1 주차장(562대, K-아트홀 옆)</b>으로 가세요.${p1Walk ? ` P1에서 공연장까지 걸어서 약 ${p1Walk}분 걸리니 그만큼 일찍 오세요.` : ''}`);
+  if (busyMain && ratioAt >= 0.7 && !main.startsWith('P1')) out.push(`${main} 주차장은 통계상 만차가 잦은 곳입니다(${H[mainKey].full}%). 만차 안내가 보이면 기다리지 말고 <b>P1 주차장(562대, K-아트홀 옆)</b>으로 가세요.${p1Walk ? ` P1에서 공연장까지 걸어서 약 ${p1Walk}분 걸리니 그만큼 일찍 오세요.` : ''}${navBtns(NAVQ.P1, 'P1 주차장 길찾기')}`);
   return out;
 }
 
@@ -375,7 +387,7 @@ function guideGo(e, v) {
     const rNow = ratio[Math.max(sh - 1, 0)], lvAt = levelOf(rNow);
     head = e.place ? `지금 주차장 예상 <span class="badge b${levelOf(ratio[sh]).cls}">${levelOf(ratio[sh]).name}</span>` : `<b>${hm(arriveBy)}</b> 전에 주차하세요`;
     items = [
-      ...(e.place ? [] : [`2025년 기록으로 공연 날 추가로 들어오는 차의 절반이 공연 ${fmtOff(f.in50Min)}까지 들어오고, 시작 직전에 가장 몰립니다. 공연 1시간 전 주차장 예상: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullH >= 0 ? ` · <b>${fullH}시 무렵 만차 위험</b>` : ''}`]),
+      ...(e.place ? [] : [`공연 1시간 전 주차장: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullH >= 0 ? (lvAt.cls >= 4 ? ` · <b>${fullH}시 무렵부터</b>` : ` · <b>${fullH}시 무렵 만차 위험</b>`) : ''}<br><span class="stat">통계상 차의 절반은 공연 ${fmtOff(f.in50Min)}까지 들어옵니다.</span>`]),
       ...lotAdvice(v, rNow),
       `주차요금: ${I.fee || '소형 10분당 600원'}`,
     ];
@@ -405,6 +417,7 @@ function guideGo(e, v) {
       head = `<b>${g.id}</b>으로 들어오세요`;
       items = [`${g.id}에서 ${v.id}까지 걸어서 약 ${walkMin(g.d)}분입니다. 아래 [내 위치 사용하기]를 누르면 지금 위치에서 가장 빠른 출입문을 알려 드립니다.`];
     }
+    items[0] += navBtns(`올림픽공원 ${v.id}`, `${v.id} 걸어서 길찾기`);
     if (!e.place) items.push(`공연 시작 30분 전부터 공연장 앞이 붐빕니다. ${hm(start - 60)} 전에 도착하면 여유 있습니다.`);
     if (G.easy) items.push(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
   }
@@ -429,7 +442,7 @@ function guideHome(e, v) {
     ];
     const go = MODEL.gateOut || {};
     const q = Object.entries(go).filter(([k]) => ['북2문', '동2문', '남2문'].includes(k)).sort((a, b) => a[1] - b[1]);
-    if (q.length) items.push(`2025년 공연 날 출차의 ${go['동2문']}%가 동2문으로 몰렸습니다. 주차한 곳에서 갈 수 있다면 <b>${q[0][0]}</b>(${q[0][1]}%)이 덜 붐빕니다.`);
+    if (q.length) items.push(`통계상 공연 날 출차의 ${go['동2문']}%가 동2문으로 몰립니다. 주차한 곳에서 갈 수 있다면 <b>${q[0][0]}</b>(${q[0][1]}%)이 덜 붐빕니다.`);
     items.push('주차장 안은 사람과 차가 섞입니다. 출차 중에는 보행자를 먼저 살피세요.');
   } else if (G.mode === 'transit') {
     const plan = homePlan(v, Math.max(aud, 500));
@@ -472,7 +485,7 @@ function renderGuide() {
   const wx = wxText(e.date, hh);
   const adv = wxAdvice(e.date, Math.max(hh - 2, 0), Math.min(hh + 2, 23));
   out.innerHTML = `<div class="card answer"><div class="ans-head"><div class="ans-sub">${sub}</div><div class="big">${r.head}</div>${wx ? `<div class="ans-wx">${wx}</div>` : ''}</div><div class="ans-body">${r.notes.join('')}${adv}${stepsHtml(r.items)}</div></div>
-  <p class="note">2025년 올림픽공원 입출차 기록, 기관 공개 정보(주차 안내·혼잡도 기록·실시간 주차대수)로 계산한 안내입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
+  <p class="note">공공데이터 통계와 기관 실시간 정보로 계산한 안내입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
 }
 
 function tickClock() {
