@@ -170,3 +170,12 @@ th{color:var(--mute);font-weight:600;background:#f7f9fb}
 .nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
 .nav span{flex-basis:100%;font-size:.82rem;color:var(--mute)}
 .navb{flex:1;text-align:center;text-decoration:none;font-weight:700;font-size:.92rem;color:var(--blue);background:var(--blue-l);border:1px solid var(--blue-b);padding:10px 8px;min-height:44px}
+.park{margin-top:2px}
+.park-t{font-weight:700}.park-t small{display:block;font-weight:400;color:var(--mute);font-size:.85rem}
+.park-b{display:flex;gap:6px;margin-top:8px}
+.pk{flex:1;border:1px solid var(--line);background:#fff;padding:10px 6px;min-height:44px;font-weight:600;cursor:pointer}
+.pk.on{background:var(--blue-l);border-color:var(--blue-b);color:var(--blue)}
+.park-s{margin-top:6px;font-size:.88rem;color:var(--blue-d)}
+table.slots{margin:6px 0;font-size:.92rem;min-width:0}
+table.slots td{padding:7px 6px}
+table.slots tr.me td{background:var(--blue-l);color:var(--blue);font-weight:700}

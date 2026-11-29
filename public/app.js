@@ -390,6 +390,7 @@ function guideGo(e, v) {
       ...(e.place ? [] : [`공연 1시간 전 주차장: <span class="badge b${lvAt.cls}">${lvAt.name}</span>${fullH >= 0 ? (lvAt.cls >= 4 ? ` · <b>${fullH}시 무렵부터</b>` : ` · <b>${fullH}시 무렵 만차 위험</b>`) : ''}<br><span class="stat">통계상 차의 절반은 공연 ${fmtOff(f.in50Min)}까지 들어옵니다.</span>`]),
       ...lotAdvice(v, rNow),
       `주차요금: ${I.fee || '소형 10분당 600원'}`,
+      ...(e.place ? [] : [parkBox(e, v)]),
     ];
     if (G.easy) items.unshift(`<b>휠체어·유모차</b>: ${I.wheelchair}`);
     if (!e.place && fullH >= 0 && fullH * 60 <= start - 60) notes.push('<div class="warn">이날은 공연 시작 전에 주차장이 찰 위험이 큽니다. 기관도 대형 행사 날에는 대중교통 이용을 권합니다.</div>');
@@ -424,6 +425,37 @@ function guideGo(e, v) {
   return { head, items, notes };
 }
 
+
+// ---------- 분산 안내 · 내 차 위치 ----------
+// 이 휴대폰마다 고정된 번호(0~1). 같은 안내를 받는 사람들을 역·출발 시각별로 나눠 배정할 때 쓴다.
+function myLuck() {
+  let u = store.get('olpark_uid');
+  if (typeof u !== 'number') { u = Math.random(); store.set('olpark_uid', u); }
+  return u;
+}
+// 여러 선택지 중 비율(weights)대로 이 휴대폰을 하나에 배정
+function pickByShare(list, weights) {
+  const sum = weights.reduce((a, b) => a + b, 0) || 1;
+  let acc = 0; const r = myLuck() * sum;
+  for (let i = 0; i < list.length; i++) { acc += weights[i]; if (r < acc) return i; }
+  return list.length - 1;
+}
+function myCar(date) { const c = store.get('olpark_car'); return c && c.date === date ? c : null; }
+function parkBox(e, v) {
+  const main = (v.lot || '').split('·')[0].trim();
+  const c = myCar(e.date);
+  const lots = [...new Set([main, 'P1'].filter(Boolean))];
+  return `<div class="park"><div class="park-t">주차했으면 눌러 두세요 <small>공연 끝나고 차 있는 곳으로 안내합니다</small></div>
+  <div class="park-b">${lots.map((l) => `<button class="pk ${c && c.lot === l ? 'on' : ''}" data-park="${l}">${l} 주차장</button>`).join('')}<button class="pk ${c && c.lot === '기타' ? 'on' : ''}" data-park="기타">다른 곳</button></div>
+  ${c ? `<div class="park-s">저장됨: <b>${c.lot === '기타' ? '다른 곳' : c.lot + ' 주차장'}</b> · ${c.time}${c.lat ? ' · 위치 포함' : ''}</div>` : ''}</div>`;
+}
+function saveCar(lot, e) {
+  const now = new Date();
+  const c = { lot, date: e.date, time: `${pad(now.getHours())}:${pad(now.getMinutes())}` };
+  store.set('olpark_car', c); renderGuide();
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => { c.lat = p.coords.latitude; c.lng = p.coords.longitude; store.set('olpark_car', c); renderGuide(); }, () => {}, { enableHighAccuracy: true, timeout: 8000 });
+}
+
 function guideHome(e, v) {
   const I = PL ? PL.info : {};
   const E = endOf(e), end = E.min;
@@ -434,25 +466,50 @@ function guideHome(e, v) {
   let head = '', items = [];
   if (G.mode === 'car') {
     const w = exitWait(aud);
-    const after30 = Math.max(w.clearMin - 30, 0);
-    head = e.place || w.clearMin < 20 ? '바로 출차해도 괜찮습니다' : `<b>${hm(end + 30)}</b> 이후 출차하세요`;
-    items = e.place ? [] : [
-      `공연 직후 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나갑니다. 바로 나가면 출차에 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분 걸립니다.`,
-      `30분 뒤에 나가면 대기가 약 ${Math.round(after30 / 2)}분으로 줄어듭니다. 그동안 공원에서 쉬거나 식사를 하세요.`,
-    ];
+    const c = myCar(e.date);
+    // 1) 내 차 있는 곳
+    if (c && c.lot !== '기타') {
+      const gate = LOT_GATE(c.lot);
+      const walk = c.lat ? `걸어서 약 ${walkMin(distM(v, c))}분` : '';
+      const link = c.lat ? `https://map.kakao.com/link/to/${encodeURIComponent('내 차')},${c.lat},${c.lng}` : `https://map.kakao.com/link/search/${encodeURIComponent(lotQuery(c.lot, gate))}`;
+      items.push(`<b>내 차: ${c.lot} 주차장</b>${gate ? `(${gate} 쪽)` : ''} ${walk}<br><span class="stat">${c.time}에 저장한 위치입니다. 올 때 들어온 ${gate || '출입문'} 방향으로 되돌아가면 됩니다.</span><div class="nav"><a class="navb" href="${link}" target="_blank" rel="noopener">내 차까지 길찾기 (카카오맵)</a></div>`);
+    } else if (c && c.lat) {
+      items.push(`<b>내 차</b>: ${c.time}에 저장한 위치<div class="nav"><a class="navb" href="https://map.kakao.com/link/to/${encodeURIComponent('내 차')},${c.lat},${c.lng}" target="_blank" rel="noopener">내 차까지 길찾기 (카카오맵)</a></div>`);
+    } else if (!e.place) {
+      items.push('<b>내 차 위치</b>: 저장된 곳이 없습니다. 다음에는 [공연 보러 가는 중 → 자가용]에서 주차한 곳을 눌러 두면 끝나고 바로 안내합니다.');
+    }
+    // 2) 출발 시각 분산: 모두 바로 나가면 출구에서 오래 막힌다.
+    //    차량을 몇 묶음으로 나눠 내보내면 묶음마다 대기가 짧아진다. 이 휴대폰은 그중 한 묶음에 배정.
+    if (!e.place && w.clearMin >= 20) {
+      const n = Math.min(4, Math.max(2, Math.ceil(w.clearMin / 20)));
+      const waveWait = Math.max(2, Math.round(w.clearMin / n / 2));
+      const gap = Math.max(15, Math.round(w.clearMin / n / 5) * 5);
+      const waves = Array.from({ length: n }, (_, k) => ({ d: k * gap }));
+      const mine = waves[pickByShare(waves, waves.map(() => 1))];
+      head = mine.d ? `<b>${hm(end + mine.d)}</b>에 출차하세요` : `<b>${hm(end)}</b> 끝나면 바로 출차하세요`;
+      notes.push(`<div class="safe">공연이 끝나면 차량 약 ${w.cars.toLocaleString()}대가 한꺼번에 나갑니다. 모두 바로 나가면 출구 대기가 평균 ${w.avgWait}분, 길게는 ${w.clearMin}분입니다. 이 안내를 받는 분들을 ${n}개 시간대로 나눠 내보내면 시간대마다 대기가 약 ${waveWait}분으로 줄어듭니다.</div>`);
+      items.push(`<b>나눠 나가기</b><table class="slots">${waves.map((x) => `<tr class="${x === mine ? 'me' : ''}"><td>${hm(end + x.d)}${x.d ? '' : ' (바로)'}</td><td>대기 약 ${waveWait}분</td><td>${x === mine ? '내 출발 시각' : ''}</td></tr>`).join('')}</table><span class="stat">차 안에서 막혀 있는 대신 공원에서 쉬거나 식사를 하고 나가세요.</span>`);
+    } else {
+      head = '바로 출차해도 괜찮습니다';
+    }
+    // 3) 나가는 출입문
     const go = MODEL.gateOut || {};
     const q = Object.entries(go).filter(([k]) => ['북2문', '동2문', '남2문'].includes(k)).sort((a, b) => a[1] - b[1]);
-    if (q.length) items.push(`통계상 공연 날 출차의 ${go['동2문']}%가 동2문으로 몰립니다. 주차한 곳에서 갈 수 있다면 <b>${q[0][0]}</b>(${q[0][1]}%)이 덜 붐빕니다.`);
+    if (q.length && !e.place) items.push(`통계상 공연 날 출차의 ${go['동2문']}%가 동2문으로 몰립니다. 주차한 곳에서 갈 수 있다면 <b>${q[0][0]}</b>(${q[0][1]}%)이 덜 붐빕니다.`);
     items.push('주차장 안은 사람과 차가 섞입니다. 출차 중에는 보행자를 먼저 살피세요.');
   } else if (G.mode === 'transit') {
     const plan = homePlan(v, Math.max(aud, 500));
-    const best = plan.opts[0];
     const wt = (m) => (m <= 1 ? '대기 거의 없음' : `대기 약 ${m}분`);
+    // 관람객을 계산된 비율대로 세 역에 나눠 배정(G.pos가 있으면 집 방향은 고려하지 않고 비율만)
+    const crowd = !e.place && aud >= 3000;
+    const idx = crowd ? pickByShare(plan.opts, plan.opts.map((o) => Math.max(o.people, 0))) : 0;
+    const best = plan.opts[idx];
     head = `<b>${best.s.id}</b>으로 가세요 · 총 약 <b>${best.total}분</b>`;
+    if (crowd) notes.push(`<div class="safe">공연이 끝나면 지하철 이용객 약 ${Math.round(plan.subwayPeople).toLocaleString()}명이 한꺼번에 움직입니다. 이 안내를 받는 분들을 세 역으로 나눠 안내하고 있습니다. 안내받은 역으로 가면 모두 덜 기다립니다.</div>`);
     items = [
-      `${best.s.id}(${best.s.lines})까지 걸어서 ${best.s.walk}분, ${wt(best.wait)}이 예상됩니다.`,
-      ...(!e.place && plan.naiveWait - best.wait >= 5 ? [`모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다. 다른 역도 함께 이용하면 더 빠릅니다.`] : []),
-      ...plan.opts.slice(1).map((o) => `다른 길: ${o.s.id}(${o.s.lines}) 걸어서 ${o.s.walk}분 + ${wt(o.wait)} = 약 ${o.total}분`),
+      `${best.s.id}(${best.s.lines})까지 걸어서 ${best.s.walk}분, ${wt(best.wait)}이 예상됩니다.${navBtns(best.s.id, `${best.s.id} 걸어서 길찾기`)}`,
+      ...(crowd && plan.naiveWait - best.wait >= 5 ? [`모두 ${plan.near.id}으로 몰리면 대기만 약 ${plan.naiveWait}분입니다.`] : []),
+      ...plan.opts.filter((o) => o !== best).map((o) => `다른 길: ${o.s.id}(${o.s.lines}) 걸어서 ${o.s.walk}분 + ${wt(o.wait)} = 약 ${o.total}분`),
       '사람이 많은 계단·에스컬레이터 앞에서는 멈추지 말고 안내 요원의 지시를 따르세요.',
     ];
   } else {
@@ -486,6 +543,7 @@ function renderGuide() {
   const adv = wxAdvice(e.date, Math.max(hh - 2, 0), Math.min(hh + 2, 23));
   out.innerHTML = `<div class="card answer"><div class="ans-head"><div class="ans-sub">${sub}</div><div class="big">${r.head}</div>${wx ? `<div class="ans-wx">${wx}</div>` : ''}</div><div class="ans-body">${r.notes.join('')}${adv}${stepsHtml(r.items)}</div></div>
   <p class="note">공공데이터 통계와 기관 실시간 정보로 계산한 안내입니다. 현장 안내가 있으면 현장 안내를 따르세요.</p>`;
+  out.querySelectorAll('[data-park]').forEach((b) => b.addEventListener('click', () => saveCar(b.dataset.park, e)));
 }
 
 function tickClock() {
